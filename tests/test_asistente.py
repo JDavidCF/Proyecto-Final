@@ -1,11 +1,16 @@
 import asyncio
+from decimal import Decimal
 from types import SimpleNamespace
+from unittest.mock import MagicMock
 
 import httpx
 import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
+from sqlalchemy import create_engine, event
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import sessionmaker
 
 from app.api.routers import asistente
 from app.api.routers.asistente import (
@@ -15,6 +20,13 @@ from app.api.routers.asistente import (
     extract_model_answer,
 )
 from app.main import app
+from app.models.producto import Producto
+
+
+def empty_catalog_db():
+    db = MagicMock()
+    db.query.return_value.filter.return_value.order_by.return_value.limit.return_value.all.return_value = []
+    return db
 
 
 def test_assistant_request_trims_message_and_rejects_private_data():
@@ -104,7 +116,7 @@ def test_assistant_endpoint_uses_server_key_and_sends_only_current_question(monk
     )
 
     result = asyncio.run(
-        asistente.consultar_asistente(request, usuario=SimpleNamespace(id=321))
+        asistente.consultar_asistente(request, usuario=SimpleNamespace(id=321), db=empty_catalog_db())
     )
 
     assert result.answer == "Abre el módulo de pedidos."
@@ -129,6 +141,7 @@ def test_assistant_endpoint_reports_missing_server_key(monkeypatch):
             asistente.consultar_asistente(
                 AssistantRequest(message="¿Cómo creo un pedido?"),
                 usuario=SimpleNamespace(id=654),
+                db=empty_catalog_db(),
             )
         )
 
@@ -163,6 +176,7 @@ def test_assistant_reports_invalid_or_unauthorized_provider_key(monkeypatch, pro
             asistente.consultar_asistente(
                 AssistantRequest(message="¿Cómo creo un pedido?"),
                 usuario=SimpleNamespace(id=user_id),
+                db=empty_catalog_db(),
             )
         )
 
@@ -203,3 +217,84 @@ def test_public_assistant_route_is_available_without_login(monkeypatch):
     )
     assert response.status_code == 503
     assert "GEMINI_API_KEY" in response.json()["detail"]
+
+
+def test_catalog_context_ranks_product_matches_and_excludes_exact_stock():
+    engine = create_engine("sqlite:///:memory:")
+
+    @event.listens_for(engine, "connect")
+    def register_translate(dbapi_connection, _connection_record):
+        def translate(value, source, target):
+            mapping = dict(zip(source, target))
+            return "".join(mapping.get(character, character) for character in value)
+
+        dbapi_connection.create_function("translate", 3, translate)
+
+    Producto.__table__.create(engine)
+    session_factory = sessionmaker(bind=engine)
+    with session_factory() as db:
+        db.add_all([
+            Producto(
+                codigo="JAB-003",
+                nombre="Jabón de manos",
+                categoria="Aseo",
+                marca="Limpio",
+                descripcion="Jabón líquido para limpieza e higiene.",
+                precio=12000,
+                descuento_porcentaje=10,
+                disponible=True,
+                stock=47,
+                destacado=False,
+                presentacion="500 ml",
+                especificaciones={"Origen": "Colombia", "Instrucciones": "Uso externo"},
+            ),
+            Producto(
+                codigo="JAB-008",
+                nombre="Jabón neutro",
+                categoria="Aseo",
+                marca="Cuidado",
+                descripcion="Producto para higiene diaria.",
+                precio=9000,
+                descuento_porcentaje=0,
+                disponible=True,
+                stock=6,
+                destacado=True,
+            ),
+            Producto(
+                codigo="JAB-009",
+                nombre="Jabón de manos fuera de venta",
+                categoria="Aseo",
+                marca="Limpio",
+                precio=8000,
+                stock=0,
+                disponible=False,
+            ),
+        ])
+        db.commit()
+
+        products = asistente.retrieve_catalog_products(db, "¿Qué usos tiene el jabón de manos?")
+
+    assert [product["sku"] for product in products] == ["JAB-003", "JAB-008"]
+    assert Decimal(str(products[0]["price"])) == Decimal("10800.00")
+    assert products[0]["specifications"]["Origen"] == "Colombia"
+    assert all("stock" not in product for product in products)
+    assert "47" not in str(products)
+    assert "usuario" not in str(products).lower()
+
+
+def test_catalog_retrieval_skips_generic_requests_without_terms():
+    db = empty_catalog_db()
+
+    assert asistente.retrieve_catalog_products(db, "¿Qué puedo hacer?") == []
+    db.query.assert_not_called()
+
+
+def test_catalog_database_failure_returns_service_unavailable():
+    db = MagicMock()
+    db.query.side_effect = SQLAlchemyError("database unavailable")
+
+    with pytest.raises(HTTPException) as error:
+        asistente.retrieve_catalog_products(db, "¿Qué ofrece el jabón?")
+
+    assert error.value.status_code == 503
+    assert "No se pudo consultar el catálogo" in error.value.detail

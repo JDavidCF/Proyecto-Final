@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-from sqlalchemy import Integer, String, Numeric, DateTime, ForeignKey
+from sqlalchemy import DateTime, ForeignKey, Integer, Numeric, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.base import Base
@@ -39,7 +39,18 @@ class Pedido(Base):
         nullable=False
     )
 
+    direccion_entrega: Mapped[str | None] = mapped_column(
+        String(500),
+        nullable=True
+    )
+
     usuario = relationship("Usuario")
+
+    eventos = relationship(
+        "EventoPedido",
+        cascade="all, delete-orphan",
+        order_by="EventoPedido.creada_en",
+    )
 
     detalles = relationship(
         "DetallePedido",

@@ -13,7 +13,13 @@ from app.models import (
     producto,
     usuario,
     venta,
-    rol
+    rol,
+    direccion_cliente,
+    favorito,
+    notificacion,
+    evento_pedido,
+    cotizacion,
+    solicitud_soporte,
 )
 
 config = context.config

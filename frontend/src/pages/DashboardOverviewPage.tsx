@@ -1,27 +1,22 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowRight,
+  BarChart3,
   Boxes,
   ClipboardList,
+  FileText,
+  Globe,
+  Heart,
   History,
+  LayoutDashboard,
   ShoppingBag,
-  Sparkles,
   TrendingUp,
+  Users,
 } from 'lucide-react';
 import { motion } from 'motion/react';
-import {
-  ResponsiveContainer,
-  AreaChart,
-  Area,
-  XAxis,
-  YAxis,
-  Tooltip,
-} from 'recharts';
-import gsap from 'gsap';
 import { useAuth } from '../context/AuthContext';
-import { useTheme } from '../context/ThemeContext';
 import {
   extractApiError,
   movementsService,
@@ -29,117 +24,12 @@ import {
   productsService,
   salesService,
 } from '../services/api';
-import { computeInventoryValuation, formatCOP, LOW_STOCK_THRESHOLD } from '../utils/inventoryMath';
-import { canAccessModule } from '../utils/permissions';
+import { computeInventoryValuation, formatCOP, getDiscountedPrice, LOW_STOCK_THRESHOLD } from '../utils/inventoryMath';
+import { canAccessModule, type AppModule } from '../utils/permissions';
 import type { InventoryMovement, Order, Product, Sale } from '../types/stocknova';
 import { AnimatedNumber } from '../components/planes/AnimatedNumber';
-import { ActivityFeed } from '../components/planes/ActivityFeed';
 import { useLanguage } from '../context/LanguageContext';
-import cubeImage from '../assets/images/stocknova_cube_sculpture_1794533550779.jpg';
-
-/* ─────────────────────────── DashboardHero ─────────────────────────── */
-
-function DashboardHero({ children }: { children: React.ReactNode }) {
-  const heroRef = useRef<HTMLElement>(null);
-
-  useEffect(() => {
-    if (!heroRef.current) return;
-    const children = heroRef.current.querySelectorAll('.hero-child');
-    gsap.from(children, {
-      y: 30,
-      opacity: 0,
-      duration: 0.65,
-      stagger: 0.1,
-      ease: 'power3.out',
-    });
-  }, []);
-
-  return (
-    <motion.section
-      ref={heroRef}
-      initial={{ opacity: 0, y: 18 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
-      className="sn-dashboard-hero relative isolate overflow-hidden rounded-3xl border border-[rgba(170,184,204,0.2)] shadow-2xl shadow-blue-950/20 p-5 sm:p-7"
-      style={{
-        background: 'linear-gradient(135deg, #101B35 0%, #172543 35%, #1A2D50 65%, #30204A 100%)',
-        animation: 'sn-hero-gradient-shift 8s ease-in-out infinite alternate',
-      }}
-    >
-      <style>{`
-        @keyframes sn-hero-gradient-shift {
-          0%   { background-position: 0% 50%; }
-          50%  { background-position: 100% 50%; }
-          100% { background-position: 0% 50%; }
-        }
-      `}</style>
-
-      {/* Grid background */}
-      <div aria-hidden="true" className="sn-grid-bg absolute inset-0 opacity-30" />
-
-      {/* Purple orb (bigger) */}
-      <div
-        aria-hidden="true"
-        className="absolute -right-10 -top-20 h-96 w-96 rounded-full bg-[#8B5CF6]/30 blur-3xl"
-        style={{ animation: 'sn-orb-pulse 6s ease-in-out infinite' }}
-      />
-      {/* Cyan orb (new) */}
-      <div
-        aria-hidden="true"
-        className="absolute right-1/3 -top-10 h-72 w-72 rounded-full bg-[#00D9FF]/20 blur-3xl"
-        style={{ animation: 'sn-orb-pulse 8s ease-in-out infinite reverse' }}
-      />
-      {/* Bottom accent orb */}
-      <div aria-hidden="true" className="absolute -bottom-28 right-1/4 h-64 w-64 rounded-full bg-[#00D9FF]/15 blur-3xl" />
-
-      {/* Cube image */}
-      <div aria-hidden="true" className="absolute inset-y-0 right-0 hidden w-[42%] md:block">
-        <img
-          src={cubeImage}
-          alt=""
-          className="h-full w-full object-cover opacity-30 mix-blend-screen"
-        />
-        <div className="absolute inset-0 bg-gradient-to-r from-[#101B35] via-[#101B35]/65 to-transparent" />
-      </div>
-
-      {/* StockNova label */}
-      <div className="hero-child relative z-10 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-[#A5E8FF]">
-        <Sparkles className="h-4 w-4 text-amber-300" aria-hidden="true" />
-        <span>StockNova</span>
-      </div>
-
-      {/* Main content */}
-      <div className="hero-child relative z-10 mt-4">{children}</div>
-
-      {/* Data ticker — bottom-right, decorative */}
-      <div
-        aria-hidden="true"
-        className="hero-child absolute bottom-4 right-5 hidden sm:flex items-center gap-4 text-[10px] font-mono-tabular text-[#AAB8CC]/70 select-none"
-      >
-        <span className="flex flex-col items-end leading-tight">
-          <span className="text-[#00D9FF] text-xs font-semibold">
-            <AnimatedNumber value={2847} />
-          </span>
-          <span>SKUs indexados</span>
-        </span>
-        <span className="w-px h-6 bg-[rgba(170,184,204,0.2)]" />
-        <span className="flex flex-col items-end leading-tight">
-          <span className="text-emerald-400 text-xs font-semibold">
-            <AnimatedNumber value={98} suffix="%" />
-          </span>
-          <span>Uptime sistema</span>
-        </span>
-        <span className="w-px h-6 bg-[rgba(170,184,204,0.2)]" />
-        <span className="flex flex-col items-end leading-tight">
-          <span className="text-amber-300 text-xs font-semibold">
-            <AnimatedNumber value={14} suffix="ms" />
-          </span>
-          <span>Latencia API</span>
-        </span>
-      </div>
-    </motion.section>
-  );
-}
+import { ModulePageHeader } from '../components/ModulePageHeader';
 
 /* ─────────────────────── KPI card accent configs ───────────────────── */
 
@@ -178,8 +68,7 @@ const kpiAccents = [
 
 export default function DashboardOverviewPage() {
   const { user } = useAuth();
-  const { t } = useLanguage();
-  const { theme } = useTheme();
+  const { locale, t } = useLanguage();
   const [products, setProducts] = useState<Product[]>([]);
   const [sales, setSales] = useState<Sale[]>([]);
   const [movements, setMovements] = useState<InventoryMovement[]>([]);
@@ -249,13 +138,6 @@ export default function DashboardOverviewPage() {
   const lowStockList = products.filter((p) => p.stock <= LOW_STOCK_THRESHOLD);
   const totalSalesRevenue = sales.reduce((acc, s) => acc + s.total, 0);
 
-  const revenueChartData = [...sales]
-    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-    .map((s) => ({
-      day: s.createdAt.slice(5, 10),
-      total: s.total,
-    }));
-
   /* ════════════════════════════════════════════════════
      CLIENT-FOCUSED OVERVIEW (CLIENTE role)
   ════════════════════════════════════════════════════ */
@@ -263,26 +145,31 @@ export default function DashboardOverviewPage() {
     const activeOrders = orders.filter(
       (o) => o.status === 'PENDIENTE' || o.status === 'CONFIRMADO'
     );
+    const featuredOrder = activeOrders[0];
+    const recommendedProducts = [...products]
+      .filter((product) => product.available && product.availabilityLevel !== 'AGOTADO')
+      .sort((first, second) => Number(second.discountPercentage > 0) - Number(first.discountPercentage > 0))
+      .slice(0, 4);
 
     const clientKpis = [
       {
-        label: t('Productos disponibles'),
-        value: products.filter((p) => p.stock > 0).length,
-        icon: <Boxes className="w-4 h-4" />,
+        label: t('Pedidos activos'),
+        value: activeOrders.length,
+        icon: <ClipboardList className="w-4 h-4" />,
         accent: kpiAccents[0],
         suffix: undefined,
         prefix: undefined,
       },
       {
-        label: t('Pedidos activos'),
-        value: activeOrders.length,
-        icon: <ClipboardList className="w-4 h-4" />,
+        label: t('Pedidos en tu historial'),
+        value: orders.length,
+        icon: <History className="w-4 h-4" />,
         accent: kpiAccents[3],
         suffix: undefined,
         prefix: undefined,
       },
       {
-        label: t('Total histórico pedidos'),
+        label: t('Valor total de tus pedidos'),
         value: orders.reduce((acc, o) => acc + o.total, 0),
         icon: <TrendingUp className="w-4 h-4" />,
         accent: kpiAccents[1],
@@ -293,14 +180,28 @@ export default function DashboardOverviewPage() {
 
     return (
       <div className="space-y-6">
-        <DashboardHero>
-          <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#EAF4FF]">
-            Bienvenido, {user.name}
-          </h1>
-          <p className="text-sm text-[#AAB8CC] mt-1">
-            {t('Consulta la disponibilidad en tiempo real de nuestro catálogo y el estado de tus pedidos.')}
-          </p>
-        </DashboardHero>
+        <ModulePageHeader
+          icon={<LayoutDashboard />}
+          section={t('Resumen general')}
+          title={`${t('Bienvenido')}, ${user.name}`}
+          description={t('Consulta la disponibilidad en tiempo real de nuestro catálogo y el estado de tus pedidos.')}
+          titleAccessory={<SummaryGlobe />}
+          actions={
+            <>
+              <Link to="/app/catalogo" className="rounded-xl bg-[#176BFF] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-blue-500">{t('Explorar catálogo')}</Link>
+              <Link to="/app/historial-compras" className="rounded-xl border border-[var(--app-border)] px-4 py-2.5 text-xs font-semibold text-[var(--app-text)]">{t('Historial de compras')}</Link>
+            </>
+          }
+        />
+
+        <nav aria-label={t('Accesos rápidos')} className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          {[
+            { label: t('Explorar productos'), to: '/app/catalogo', icon: <Boxes className="h-4 w-4" /> },
+            { label: t('Historial de compras'), to: '/app/historial-compras', icon: <History className="h-4 w-4" /> },
+            { label: t('Ver favoritos'), to: '/app/favoritos', icon: <Heart className="h-4 w-4" /> },
+            { label: t('Solicitar cotización'), to: '/app/cotizaciones', icon: <FileText className="h-4 w-4" /> },
+          ].map((item) => <Link key={item.to} to={item.to} className="flex items-center gap-3 rounded-xl border border-[var(--app-border)] bg-[var(--app-surface)] p-3 text-xs font-semibold text-[var(--app-text)] transition hover:border-blue-400 hover:bg-[var(--app-surface-raised)] sm:p-4"><span className="text-[var(--module-accent)]">{item.icon}</span>{item.label}<ArrowRight className="ml-auto h-3.5 w-3.5 text-[var(--app-muted)]" /></Link>)}
+        </nav>
 
         {/* Client KPI Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -326,24 +227,45 @@ export default function DashboardOverviewPage() {
               </div>
               <div className="mt-2 flex items-baseline gap-1 text-2xl font-bold text-[#EAF4FF]">
                 <AnimatedNumber value={kpi.value} prefix={kpi.prefix} suffix={kpi.suffix} />
-                <span className="text-sm text-emerald-400 ml-1">↑</span>
               </div>
             </motion.div>
           ))}
         </div>
 
         {/* Client bottom panels — glass treatment */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
+          <div className="sn-glass-card rounded-2xl border border-[rgba(170,184,204,0.18)] bg-[#101B35]/85 p-6 shadow-lg shadow-blue-950/10 ring-1 ring-inset ring-white/5">
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <h2 className="font-display text-base font-semibold text-[#EAF4FF]">{t('Seguimiento de tu pedido')}</h2>
+              {featuredOrder && <Link to="/app/historial-compras" className="text-xs font-semibold text-[#00D9FF] hover:underline">{t('Ver detalle')}</Link>}
+            </div>
+            {featuredOrder ? (
+              <>
+                <p className="font-mono-tabular text-sm font-bold text-[#00D9FF]">{featuredOrder.code}</p>
+                <p className="mt-1 text-xs text-[#AAB8CC]">{new Date(featuredOrder.createdAt).toLocaleDateString(locale)} · {formatCOP(featuredOrder.total)}</p>
+                <div className="mt-5 space-y-3">
+                  {featuredOrder.events.map((event) => (
+                    <div key={event.id} className="flex items-start gap-3 text-xs">
+                      <span className="mt-0.5 h-2.5 w-2.5 shrink-0 rounded-full bg-emerald-400 ring-4 ring-emerald-400/10" />
+                      <span><span className="font-semibold text-[#EAF4FF]">{t(event.status.charAt(0) + event.status.slice(1).toLowerCase())}</span><span className="ml-2 text-[#94A3B8]">{new Date(event.createdAt).toLocaleDateString(locale)}</span>{event.note && <span className="mt-1 block text-[#AAB8CC]">{event.note}</span>}</span>
+                    </div>
+                  ))}
+                  {featuredOrder.events.length === 0 && <p className="text-xs text-[#AAB8CC]">{t('Estado actual')}: {t(featuredOrder.status === 'PENDIENTE' ? 'Pendiente' : 'Confirmado')}</p>}
+                </div>
+              </>
+            ) : <p className="py-6 text-sm text-[#AAB8CC]">{t('No tienes pedidos activos en este momento.')}</p>}
+          </div>
+
           <div className="sn-glass-card rounded-2xl border border-[rgba(170,184,204,0.18)] bg-[#101B35]/85 p-6 shadow-lg shadow-blue-950/10 ring-1 ring-inset ring-white/5">
             <div className="flex items-center justify-between mb-4">
               <h2 className="font-display text-base font-semibold text-[#EAF4FF]">
                 {t('Tus pedidos recientes')}
               </h2>
               <Link
-                to="/app/pedidos"
+                to="/app/historial-compras"
                 className="inline-flex items-center gap-1 text-xs font-semibold text-[#00D9FF] hover:underline"
               >
-                {t('Gestionar pedidos')} <ArrowRight className="w-3.5 h-3.5" />
+                {t('Historial de compras')} <ArrowRight className="w-3.5 h-3.5" />
               </Link>
             </div>
             {orders.length === 0 ? (
@@ -383,7 +305,7 @@ export default function DashboardOverviewPage() {
               </Link>
             </div>
             <div className="divide-y divide-[rgba(170,184,204,0.1)]">
-              {products.filter((product) => product.available).slice(0, 4).map((p) => (
+              {recommendedProducts.map((p) => (
                 <div key={p.id} className="py-3 flex items-center justify-between gap-3 text-sm">
                   <div className="min-w-0">
                     <div className="font-medium text-[#EAF4FF] truncate">{p.name}</div>
@@ -393,10 +315,15 @@ export default function DashboardOverviewPage() {
                   </div>
                   <div className="text-right shrink-0">
                     <div className="font-mono-tabular font-semibold text-[#EAF4FF]">
-                      {formatCOP(p.price)}
+                      {formatCOP(getDiscountedPrice(p))}
                     </div>
-                    <div className="text-xs text-emerald-400 font-mono-tabular">
-                      {p.stock} {t('disp.')}
+                    {p.discountPercentage > 0 && (
+                      <div className="text-[11px] font-mono-tabular text-[#AAB8CC] line-through">
+                        {formatCOP(p.price)}
+                      </div>
+                    )}
+                    <div className="text-xs text-emerald-400">
+                      {p.availabilityLevel === 'POCAS_UNIDADES' ? t('Pocas unidades') : t('Disponible')}
                     </div>
                   </div>
                 </div>
@@ -455,25 +382,78 @@ export default function DashboardOverviewPage() {
     },
   ];
 
-  return (
-    <div className="space-y-6">
-      {/* Hero */}
-      <DashboardHero>
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#EAF4FF]">
-              {t('Resumen operativo')}
-            </h1>
-            <p className="text-sm text-[#AAB8CC] mt-1">
-              {t('Estado consolidado de inventario, transacciones y flujo de bodega.')}
-            </p>
-          </div>
+  const moduleCards: Array<{
+    module: AppModule;
+    title: string;
+    description: string;
+    to: string;
+    icon: React.ReactNode;
+    metric: string;
+  }> = [
+    {
+      module: 'productos',
+      title: t('Productos'),
+      description: t('Explora existencias, referencias, precios y categorías.'),
+      to: '/app/productos',
+      icon: <Boxes />,
+      metric: `${products.length} ${t('referencias activas')}`,
+    },
+    {
+      module: 'ventas',
+      title: t('Ventas'),
+      description: t('Registra transacciones y consulta el historial comercial.'),
+      to: '/app/ventas',
+      icon: <ShoppingBag />,
+      metric: `${sales.length} ${t('transacciones realizadas')}`,
+    },
+    {
+      module: 'movimientos',
+      title: t('Movimientos'),
+      description: t('Sigue entradas, salidas y ajustes de inventario.'),
+      to: '/app/movimientos',
+      icon: <History />,
+      metric: `${movements.length} ${t('movimientos registrados')}`,
+    },
+    {
+      module: 'pedidos',
+      title: t('Pedidos'),
+      description: t('Revisa solicitudes y estados de despacho.'),
+      to: '/app/pedidos',
+      icon: <ClipboardList />,
+      metric: `${orders.length} ${t('pedidos registrados')}`,
+    },
+    {
+      module: 'estadisticas',
+      title: t('Estadísticas'),
+      description: t('Consulta indicadores de ingresos, ventas y stock.'),
+      to: '/app/estadisticas',
+      icon: <BarChart3 />,
+      metric: `${lowStockList.length} ${t('alertas de stock')}`,
+    },
+    {
+      module: 'usuarios',
+      title: t('Usuarios'),
+      description: t('Administra cuentas, estados y roles de acceso.'),
+      to: '/app/usuarios',
+      icon: <Users />,
+      metric: t('Gestión de roles'),
+    },
+  ];
 
-          <div className="flex flex-wrap items-center gap-2.5">
+  return (
+    <div className="space-y-8">
+      <ModulePageHeader
+        icon={<LayoutDashboard />}
+        section={t('Centro de control empresarial')}
+        title={t('Resumen general del inventario')}
+        description={t('Supervisa en un solo vistazo el estado de productos, ventas, movimientos de bodega, pedidos, estadísticas y usuarios de la plataforma.')}
+        titleAccessory={<SummaryGlobe />}
+        actions={
+          <>
             {canAccessModule(user?.role, 'ventas') && (
               <Link
                 to="/app/ventas"
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#176BFF] hover:bg-[#2A7BFF] text-xs font-semibold text-[#EAF4FF] transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#176BFF] hover:bg-[#2A7BFF] text-xs font-semibold text-[#EAF4FF] transition-colors whitespace-nowrap shrink-0"
               >
                 <ShoppingBag className="w-4 h-4" /> {t('Registrar venta')}
               </Link>
@@ -481,14 +461,14 @@ export default function DashboardOverviewPage() {
             {canAccessModule(user?.role, 'movimientos') && (
               <Link
                 to="/app/movimientos"
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-[rgba(170,184,204,0.22)] bg-[#101B35] hover:border-[#176BFF] text-xs font-semibold text-[#EAF4FF] transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-[rgba(170,184,204,0.22)] bg-[#101B35] hover:border-[#176BFF] text-xs font-semibold text-[#EAF4FF] transition-colors whitespace-nowrap shrink-0"
               >
                 <History className="w-4 h-4" /> {t('Nuevo movimiento')}
               </Link>
             )}
-          </div>
-        </div>
-      </DashboardHero>
+          </>
+        }
+      />
 
       {/* 4 KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -514,7 +494,6 @@ export default function DashboardOverviewPage() {
             </div>
             <div className="mt-2 flex items-baseline gap-1 text-2xl font-bold text-[#EAF4FF]">
               <AnimatedNumber value={kpi.value} prefix={kpi.prefix} suffix={kpi.suffix} />
-              <span className="text-sm text-emerald-400 ml-1">↑</span>
             </div>
             <div className={`mt-1 text-xs font-mono-tabular ${kpi.subColor}`}>
               {kpi.sub}
@@ -523,99 +502,44 @@ export default function DashboardOverviewPage() {
         ))}
       </div>
 
-      {/* Main Split: Revenue Chart + Recent Movements */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        {/* Revenue Chart */}
-        <div className="lg:col-span-7 rounded-2xl border border-[rgba(170,184,204,0.22)] bg-[#101B35]/85 p-5 sm:p-6 shadow-lg shadow-blue-950/10 ring-1 ring-inset ring-[#176BFF]/10" style={{ boxShadow: '0 4px 32px 0 rgba(23,107,255,0.08), 0 1.5px 8px 0 rgba(0,217,255,0.04), inset 0 1px 0 rgba(255,255,255,0.04)' }}>
-          <div className="flex items-center justify-between mb-1">
-            <div>
-              <h2 className="font-display text-base font-semibold text-[#EAF4FF]">
-                {t('Flujo reciente de ventas')}
-              </h2>
-              <p className="text-xs text-[#AAB8CC]">{t('Monto facturado por operación reciente (COP)')}</p>
-            </div>
-            {canAccessModule(user?.role, 'estadisticas') && (
-              <Link
-                to="/app/estadisticas"
-                className="text-xs font-semibold text-[#00D9FF] hover:underline"
-              >
-                {t('Ver analítica completa')}
-              </Link>
-            )}
-          </div>
-          {/* Gradient divider */}
-          <div className="mb-4 h-px w-full" style={{ background: 'linear-gradient(90deg, transparent, rgba(23,107,255,0.4) 40%, rgba(0,217,255,0.3) 60%, transparent)' }} />
-          <div className="h-64 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={revenueChartData} margin={{ top: 8, right: 10, left: -12, bottom: 0 }}>
-                <defs>
-                  <linearGradient id="sn-dash-rev" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#176BFF" stopOpacity={0.4} />
-                    <stop offset="100%" stopColor="#00D9FF" stopOpacity={0.0} />
-                  </linearGradient>
-                </defs>
-                <XAxis
-                  dataKey="day"
-                  stroke={theme === 'dark' ? '#AAB8CC' : '#426B7B'}
-                  fontSize={11}
-                  tickLine={false}
-                  axisLine={false}
-                />
-                <YAxis
-                  stroke={theme === 'dark' ? '#AAB8CC' : '#426B7B'}
-                  fontSize={11}
-                  tickLine={false}
-                  axisLine={false}
-                />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: theme === 'dark' ? '#080D1B' : '#FFFFFF',
-                    borderColor: theme === 'dark' ? 'rgba(170,184,204,0.2)' : 'rgba(24,49,83,0.16)',
-                    borderRadius: '10px',
-                    color: theme === 'dark' ? '#EAF4FF' : '#153F51',
-                    fontSize: '12px',
-                  }}
-                  formatter={(value) => formatCOP(Number(value))}
-                />
-                <Area
-                  type="monotone"
-                  dataKey="total"
-                  stroke="#00D9FF"
-                  strokeWidth={2.2}
-                  fill="url(#sn-dash-rev)"
-                  animationDuration={350}
-                />
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
+      <section aria-labelledby="module-links-title">
+        <div className="mb-4">
+          <h2 id="module-links-title" className="font-display text-xl font-semibold text-[#EAF4FF]">
+            {t('Módulos de StockNova')}
+          </h2>
+          <p className="mt-1 text-sm text-[#AAB8CC]">
+            {t('Accede directamente a las herramientas disponibles para tu rol.')}
+          </p>
         </div>
-
-        {/* Recent Movements */}
-        <div className="lg:col-span-5 rounded-2xl border border-[rgba(170,184,204,0.14)] bg-[#101B35]/85 p-5 sm:p-6">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="font-display text-base font-semibold text-[#EAF4FF]">
-              {t('Últimos movimientos')}
-            </h2>
-            <Link
-              to="/app/movimientos"
-              className="text-xs font-semibold text-[#00D9FF] hover:underline"
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {moduleCards
+            .filter(({ module }) => canAccessModule(user?.role, module))
+            .map((module, index) => (
+            <motion.div
+              key={module.module}
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.24, delay: index * 0.04 }}
             >
-              {t('Ver historial')}
-            </Link>
-          </div>
-          {/* Staggered movement rows via ActivityFeed (the component handles its own rows) */}
-          <motion.div
-            initial="hidden"
-            animate="visible"
-            variants={{
-              hidden: {},
-              visible: { transition: { staggerChildren: 0.07 } },
-            }}
-          >
-            <ActivityFeed movements={movements} maxItems={5} />
-          </motion.div>
+              <Link
+                to={module.to}
+                data-module-card={module.module}
+                className="sn-module-card group flex h-full flex-col rounded-2xl border p-5"
+              >
+                <div className="flex items-start justify-between gap-4">
+                  <span className="sn-module-card-icon">{module.icon}</span>
+                  <ArrowRight className="sn-module-card-arrow h-4 w-4 transition-transform group-hover:translate-x-1" />
+                </div>
+                <h3 className="mt-4 font-display text-lg font-semibold">{module.title}</h3>
+                <p className="mt-1 flex-1 text-sm text-[#AAB8CC]">{module.description}</p>
+                <span className="sn-module-card-metric mt-5 border-t pt-3 text-xs font-semibold">
+                  {module.metric}
+                </span>
+              </Link>
+            </motion.div>
+            ))}
         </div>
-      </div>
+      </section>
 
       {/* Low Stock Watchlist */}
       <div className="rounded-2xl border border-[rgba(170,184,204,0.14)] bg-[#101B35]/85 p-5 sm:p-6">
@@ -705,5 +629,16 @@ export default function DashboardOverviewPage() {
         )}
       </div>
     </div>
+  );
+}
+
+function SummaryGlobe() {
+  return (
+    <span className="sn-summary-globe">
+      <Globe className="sn-summary-globe__planet" />
+      <span className="sn-summary-globe__orbit">
+        <span className="sn-summary-globe__satellite" />
+      </span>
+    </span>
   );
 }

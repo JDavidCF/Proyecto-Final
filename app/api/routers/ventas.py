@@ -48,7 +48,7 @@ def registrar_venta(
             detail="No hay suficiente stock"
         )
 
-    precio = producto.precio
+    precio = producto.precio_con_descuento
     total = precio * datos.cantidad
 
     stock_anterior = producto.stock
