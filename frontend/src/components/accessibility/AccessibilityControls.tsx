@@ -19,7 +19,7 @@ export function AccessibilityControls() {
 
   return (
     <div
-      className="fixed bottom-3 left-3 z-50 sm:bottom-4 sm:left-4"
+      className="fixed bottom-20 right-4 left-auto z-50 sm:bottom-20 sm:right-5"
       dir={locale === 'ar' ? 'rtl' : 'ltr'}
       onKeyDown={(event) => {
         if (event.key === 'Escape') setOpen(false);
@@ -29,7 +29,7 @@ export function AccessibilityControls() {
         <section
           role="dialog"
           aria-label={t('Accesibilidad')}
-          className="absolute bottom-16 left-0 w-80 max-w-[calc(100vw-2rem)] rounded-2xl border border-[rgba(170,184,204,0.2)] bg-[#101B35] p-4 shadow-2xl"
+          className="absolute bottom-16 right-0 w-80 max-w-[calc(100vw-2rem)] rounded-2xl border border-[rgba(170,184,204,0.2)] bg-[#101B35] p-4 shadow-2xl"
         >
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2">

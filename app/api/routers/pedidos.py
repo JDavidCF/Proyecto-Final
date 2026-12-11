@@ -3,25 +3,17 @@ from decimal import Decimal
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
+from app.core.dependencies import obtener_usuario_actual, requerir_roles
+from app.core.notifications import notificar_roles, notificar_usuario
 from app.database.connection import get_db
-
-from app.models.pedido import Pedido
 from app.models.detalle_pedido import DetallePedido
+from app.models.evento_pedido import EventoPedido
+from app.models.movimiento import Movimiento
+from app.models.pedido import Pedido
 from app.models.producto import Producto
 from app.models.usuario import Usuario
 from app.models.venta import Venta
-from app.models.movimiento import Movimiento
-
-from app.schemas.pedido import (
-    PedidoCrear,
-    PedidoRespuesta
-)
-
-from app.core.dependencies import (
-    obtener_usuario_actual,
-    requerir_roles
-)
-
+from app.schemas.pedido import PedidoCrear, PedidoRespuesta
 
 router = APIRouter(
     prefix="/pedidos",
@@ -59,22 +51,40 @@ def crear_pedido(
 
         productos_pedido[detalle.producto_id]["cantidad"] += detalle.cantidad
 
+    for informacion in productos_pedido.values():
+        producto = informacion["producto"]
+        if producto.stock < informacion["cantidad"]:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Stock insuficiente para {producto.nombre}"
+            )
+
     pedido = Pedido(
         usuario_id=usuario.id,
         estado="pendiente",
-        total=0
+        total=0,
+        direccion_entrega=datos.direccion_entrega
     )
 
     total = Decimal("0.00")
 
     db.add(pedido)
     db.flush()
+    db.add(
+        EventoPedido(
+            pedido_id=pedido.id,
+            actor_id=usuario.id,
+            estado_anterior=None,
+            estado_nuevo="pendiente",
+            nota="Pedido recibido",
+        )
+    )
 
     for informacion in productos_pedido.values():
         producto = informacion["producto"]
         cantidad = informacion["cantidad"]
 
-        precio = Decimal(str(producto.precio))
+        precio = producto.precio_con_descuento
         subtotal = precio * cantidad
 
         detalle_pedido = DetallePedido(
@@ -90,6 +100,26 @@ def crear_pedido(
         total += subtotal
 
     pedido.total = total
+    notificar_usuario(
+        db,
+        usuario.id,
+        tipo="pedido_recibido",
+        titulo="Recibimos tu pedido",
+        mensaje=f"El pedido PED-{pedido.id:05d} quedó pendiente de revisión.",
+        severidad="success",
+        referencia_tipo="pedido",
+        referencia_id=pedido.id,
+    )
+    notificar_roles(
+        db,
+        ("administrador", "empleado"),
+        tipo="pedido_nuevo",
+        titulo="Nuevo pedido por revisar",
+        mensaje=f"Se recibió el pedido PED-{pedido.id:05d}.",
+        severidad="info",
+        referencia_tipo="pedido",
+        referencia_id=pedido.id,
+    )
 
     db.commit()
     db.refresh(pedido)
@@ -225,7 +255,27 @@ def confirmar_pedido(
         db.add(nueva_venta)
         db.add(movimiento)
 
+    previous_status = pedido.estado
     pedido.estado = "confirmado"
+    db.add(
+        EventoPedido(
+            pedido_id=pedido.id,
+            actor_id=usuario.id,
+            estado_anterior=previous_status,
+            estado_nuevo=pedido.estado,
+            nota="Pedido confirmado",
+        )
+    )
+    notificar_usuario(
+        db,
+        pedido.usuario_id,
+        tipo="pedido_estado",
+        titulo="Tu pedido fue confirmado",
+        mensaje=f"El pedido PED-{pedido.id:05d} fue confirmado.",
+        severidad="success",
+        referencia_tipo="pedido",
+        referencia_id=pedido.id,
+    )
 
     db.commit()
     db.refresh(pedido)
@@ -261,7 +311,27 @@ def rechazar_pedido(
             detail="El pedido ya fue procesado"
         )
 
+    previous_status = pedido.estado
     pedido.estado = "rechazado"
+    db.add(
+        EventoPedido(
+            pedido_id=pedido.id,
+            actor_id=usuario.id,
+            estado_anterior=previous_status,
+            estado_nuevo=pedido.estado,
+            nota="Pedido rechazado",
+        )
+    )
+    notificar_usuario(
+        db,
+        pedido.usuario_id,
+        tipo="pedido_estado",
+        titulo="Tu pedido fue rechazado",
+        mensaje=f"El pedido PED-{pedido.id:05d} fue rechazado.",
+        severidad="warning",
+        referencia_tipo="pedido",
+        referencia_id=pedido.id,
+    )
 
     db.commit()
     db.refresh(pedido)
@@ -285,7 +355,26 @@ def cancelar_pedido(
         raise HTTPException(status_code=403, detail="No puedes cancelar pedidos de otros usuarios")
     if pedido.estado != "pendiente":
         raise HTTPException(status_code=400, detail="Solo puedes cancelar pedidos pendientes")
-    pedido.estado = "rechazado"
+    pedido.estado = "cancelado"
+    db.add(
+        EventoPedido(
+            pedido_id=pedido.id,
+            actor_id=usuario.id,
+            estado_anterior="pendiente",
+            estado_nuevo=pedido.estado,
+            nota="Pedido cancelado por el cliente",
+        )
+    )
+    notificar_roles(
+        db,
+        ("administrador", "empleado"),
+        tipo="pedido_cancelado",
+        titulo="Pedido cancelado por el cliente",
+        mensaje=f"El pedido PED-{pedido.id:05d} fue cancelado.",
+        severidad="warning",
+        referencia_tipo="pedido",
+        referencia_id=pedido.id,
+    )
     db.commit()
     db.refresh(pedido)
     return {"mensaje": "Pedido cancelado correctamente", "pedido": pedido}

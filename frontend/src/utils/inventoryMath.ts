@@ -44,6 +44,11 @@ export function calculateSaleItemsTotal(items: Array<Pick<SaleItem, 'quantity' |
   return Math.round(sum * 100) / 100;
 }
 
+export function getDiscountedPrice(product: Pick<Product, 'price' | 'discountPercentage'>): number {
+  const discount = Math.min(100, Math.max(0, product.discountPercentage));
+  return Math.round(product.price * (100 - discount)) / 100;
+}
+
 export function computeInventoryValuation(products: Product[]): {
   retailValue: number;
   totalUnits: number;

@@ -1,1 +1,35 @@
-Generic single-database configuration.
+# Migraciones de StockNova
+
+Ejecuta las migraciones desde la raíz del proyecto y con el entorno virtual activo:
+
+```powershell
+.\venv\Scripts\python.exe -m alembic upgrade head
+```
+
+Alembic usa las credenciales de PostgreSQL definidas en el `.env` del proyecto.
+Verifica el destino y realiza una copia de seguridad antes de aplicar cambios a una
+base de datos con datos importantes.
+
+La migración `c7f41a2e9b63` añade `imagen_url` y `descuento_porcentaje` a productos.
+Los descuentos existentes empiezan en 0. La migración no asigna imágenes ni
+promociones de demostración; agrega las fotos reales en
+`frontend/public/images/productos/` y vincúlalas al producto con su ruta local
+en el campo `imagen_url`.
+
+La migración `d2e8a1b4c6f0` agrega `direccion_entrega` a pedidos para guardar
+la dirección indicada por el cliente. Los pedidos antiguos conservarán este
+campo vacío; los pedidos nuevos requieren una dirección.
+
+La migración `e4b7c9a1d203` agrega información comercial opcional a productos,
+datos de contacto e idioma al perfil, direcciones guardadas, favoritos,
+notificaciones, eventos históricos de pedidos, cotizaciones y solicitudes de
+soporte. Los nuevos eventos de pedido incluyen un evento inicial para cada
+pedido existente. Genera el SQL para revisarlo sin aplicarlo con:
+
+```powershell
+.\venv\Scripts\python.exe -m alembic upgrade --sql head
+```
+
+La migración `f3c8d1a2e907` agrega el indicador `destacado` a los productos.
+Todos los productos existentes quedan desmarcados; el personal puede elegir
+cuáles aparecen en la portada y la selección editorial de la tienda.

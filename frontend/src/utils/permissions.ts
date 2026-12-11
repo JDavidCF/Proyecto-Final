@@ -6,8 +6,14 @@ export type AppModule =
   | 'ventas'
   | 'movimientos'
   | 'pedidos'
+  | 'historial'
   | 'estadisticas'
-  | 'usuarios';
+  | 'usuarios'
+  | 'favoritos'
+  | 'comparar'
+  | 'cuenta'
+  | 'cotizaciones'
+  | 'ayuda';
 
 export type AppAction =
   | 'products:view'
@@ -35,9 +41,11 @@ const ROLE_MODULES: Record<UserRole, AppModule[]> = {
     'pedidos',
     'estadisticas',
     'usuarios',
+    'cotizaciones',
+    'ayuda',
   ],
-  EMPLEADO: ['dashboard', 'productos', 'ventas', 'movimientos', 'pedidos'],
-  CLIENTE: ['dashboard', 'productos', 'pedidos'],
+  EMPLEADO: ['dashboard', 'productos', 'ventas', 'movimientos', 'pedidos', 'cotizaciones', 'ayuda'],
+  CLIENTE: ['dashboard', 'productos', 'historial', 'favoritos', 'comparar', 'cuenta', 'cotizaciones', 'ayuda'],
 };
 
 const ROLE_ACTIONS: Record<UserRole, Set<AppAction>> = {
@@ -98,7 +106,6 @@ export function getAllowedOrderTransitions(
 }
 
 export function getDefaultRouteForRole(role: UserRole): string {
-  if (role === 'CLIENTE') return '/app/pedidos';
   return '/app';
 }
 

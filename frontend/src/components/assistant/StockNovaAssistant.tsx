@@ -233,7 +233,7 @@ export function StockNovaAssistant({
   };
 
   return (
-    <div className="fixed bottom-3 right-3 z-40 sm:bottom-4 sm:right-4" dir={isRtl ? 'rtl' : 'ltr'}>
+    <div className="fixed bottom-3 left-3 right-auto z-40 sm:bottom-4 sm:left-4" dir={isRtl ? 'rtl' : 'ltr'}>
       <AnimatePresence>
         {open && (
           <motion.section
@@ -243,7 +243,7 @@ export function StockNovaAssistant({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 12, scale: 0.98 }}
             transition={{ duration: 0.16 }}
-            className="absolute bottom-16 right-0 flex h-[min(34rem,calc(100vh-7rem))] w-80 max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-[rgba(170,184,204,0.2)] bg-[#101B35] shadow-2xl"
+            className="absolute bottom-16 left-0 flex h-[min(34rem,calc(100vh-7rem))] w-80 max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-[rgba(170,184,204,0.2)] bg-[#101B35] shadow-2xl"
           >
             <header className="flex items-start justify-between gap-3 border-b border-[rgba(170,184,204,0.14)] p-4">
               <div className="flex min-w-0 items-center gap-3">
