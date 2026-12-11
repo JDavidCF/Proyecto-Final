@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Eye,
+  Boxes,
   LayoutGrid,
   List,
   Pencil,
@@ -12,12 +13,15 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { extractApiError, productsService } from '../services/api';
-import { formatCOP, getStockHealth } from '../utils/inventoryMath';
+import { formatCOP, getDiscountedPrice, getStockHealth } from '../utils/inventoryMath';
 import { canPerformAction } from '../utils/permissions';
 import type { Product } from '../types/stocknova';
+import { ProductArtwork } from '../components/ProductArtwork';
 import { AnimatedSelect } from '../components/planes/AnimatedSelect';
 import { useLanguage } from '../context/LanguageContext';
 import { VoiceInputButton } from '../components/accessibility/VoiceInputButton';
+import { ModulePageHeader } from '../components/ModulePageHeader';
+import { CustomerStorefront } from './CustomerStorefront';
 
 const EMPTY_FORM = {
   sku: '',
@@ -27,6 +31,14 @@ const EMPTY_FORM = {
   stock: '',
   supplier: '',
   available: true,
+  featured: false,
+  imageUrl: '',
+  discountPercentage: '0',
+  description: '',
+  galleryImages: '',
+  specifications: '',
+  presentation: '',
+  warranty: '',
 };
 
 export default function ProductosPage() {
@@ -42,7 +54,7 @@ export default function ProductosPage() {
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('TODAS');
   const [healthFilter, setHealthFilter] = useState<'TODOS' | 'OPTIMO' | 'BAJO' | 'AGOTADO'>('TODOS');
-  const [viewMode, setViewMode] = useState<'table' | 'cards'>('table');
+  const [viewMode, setViewMode] = useState<'table' | 'cards'>('cards');
 
   const [detailProduct, setDetailProduct] = useState<Product | null>(null);
   const [formOpen, setFormOpen] = useState(false);
@@ -114,6 +126,14 @@ export default function ProductosPage() {
       stock: String(p.stock),
       supplier: p.supplier,
       available: p.available,
+      featured: p.featured,
+      imageUrl: p.imageUrl ?? '',
+      discountPercentage: String(p.discountPercentage),
+      description: p.description ?? '',
+      galleryImages: p.galleryImages.join('\n'),
+      specifications: Object.entries(p.specifications).map(([name, value]) => `${name}: ${value}`).join('\n'),
+      presentation: p.presentation ?? '',
+      warranty: p.warranty ?? '',
     });
     setFormError('');
     setFormOpen(true);
@@ -129,7 +149,13 @@ export default function ProductosPage() {
     }
     const priceNum = Number(form.price);
     const stockNum = Number(form.stock || 0);
+    const discountNum = Number(form.discountPercentage);
+    const imageUrl = form.imageUrl.trim();
 
+    if (imageUrl.length > 500) {
+      setFormError(t('La ruta de la imagen no puede superar 500 caracteres.'));
+      return;
+    }
     if (!Number.isFinite(priceNum) || priceNum <= 0) {
       setFormError(t('El precio de venta debe ser mayor a cero.'));
       return;
@@ -142,6 +168,43 @@ export default function ProductosPage() {
       setFormError(t('La categoría y la marca son obligatorias.'));
       return;
     }
+    if (!Number.isFinite(discountNum) || discountNum < 0 || discountNum > 100) {
+      setFormError(t('El descuento debe estar entre 0 y 100 por ciento.'));
+      return;
+    }
+    if (imageUrl && (
+      imageUrl.startsWith('//')
+      || (!imageUrl.startsWith('/') && !imageUrl.startsWith('https://'))
+    )) {
+      setFormError(t('La imagen debe ser una ruta local o una URL HTTPS.'));
+      return;
+    }
+
+    const galleryImages = form.galleryImages.split('\n').map((url) => url.trim()).filter(Boolean);
+    if (galleryImages.length > 8) {
+      setFormError(t('La galería admite hasta 8 imágenes.'));
+      return;
+    }
+    if (galleryImages.some((url) => (
+      url.length > 500
+      ||
+      url.startsWith('//') || (!url.startsWith('/') && !url.startsWith('https://'))
+    ))) {
+      setFormError(t('Cada imagen debe ser una ruta local o URL HTTPS de hasta 500 caracteres.'));
+      return;
+    }
+
+    const specifications: Record<string, string> = {};
+    for (const row of form.specifications.split('\n').map((line) => line.trim()).filter(Boolean)) {
+      const separator = row.indexOf(':');
+      const name = separator >= 0 ? row.slice(0, separator).trim() : '';
+      const value = separator >= 0 ? row.slice(separator + 1).trim() : '';
+      if (!name || !value || name in specifications) {
+        setFormError(t('Escribe cada característica como nombre: valor, una por línea.'));
+        return;
+      }
+      specifications[name] = value;
+    }
 
     setSaving(true);
     try {
@@ -153,6 +216,14 @@ export default function ProductosPage() {
         stock: stockNum,
         supplier: form.supplier.trim(),
         available: form.available,
+        featured: form.featured,
+        imageUrl: imageUrl || null,
+        discountPercentage: discountNum,
+        description: form.description.trim() || null,
+        galleryImages,
+        specifications,
+        presentation: form.presentation.trim() || null,
+        warranty: form.warranty.trim() || null,
       };
 
       if (editingId) {
@@ -205,63 +276,65 @@ export default function ProductosPage() {
     return 'bg-gradient-to-r from-[#176BFF] to-[#2A7BFF] text-[#EAF4FF]';
   };
 
+  if (user?.role === 'CLIENTE') {
+    return (
+      <CustomerStorefront
+        products={products}
+        loading={loading}
+        error={error}
+        onRefresh={fetchProducts}
+      />
+    );
+  }
+
   return (
     <div className="space-y-6">
-      {/* Header — animated entrance */}
-      <motion.div
-        initial={{ opacity: 0, y: -16 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.4, ease: 'easeOut' }}
-        className="flex flex-wrap items-center justify-between gap-4"
-      >
-        <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#EAF4FF]">
-            {t('Catálogo de productos')}
-          </h1>
-          <p className="text-sm text-[#AAB8CC] mt-1">
-            {visibleProducts.length} {t('referencias registradas · Control de SKU, precios y existencias')}
-          </p>
-        </div>
+      <ModulePageHeader
+        icon={<Boxes />}
+        section={t('Catálogo')}
+        title={t('Catálogo de productos')}
+        description={`${visibleProducts.length} ${t('referencias registradas · Control de SKU, precios y existencias')}`}
+        actions={
+          <>
+            <div className="flex items-center gap-1 p-1 rounded-xl bg-[#101B35] border border-[rgba(170,184,204,0.14)]">
+              <button
+                type="button"
+                onClick={() => setViewMode('table')}
+                aria-label={t('Vista de tabla')}
+                className={`p-2 rounded-lg transition-colors ${
+                  viewMode === 'table'
+                    ? 'bg-gradient-to-r from-[#176BFF] to-[#2A7BFF] text-[#EAF4FF]'
+                    : 'text-[#AAB8CC] hover:text-[#EAF4FF]'
+                }`}
+              >
+                <List className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('cards')}
+                aria-label={t('Vista de tarjetas')}
+                className={`p-2 rounded-lg transition-colors ${
+                  viewMode === 'cards'
+                    ? 'bg-gradient-to-r from-[#176BFF] to-[#2A7BFF] text-[#EAF4FF]'
+                    : 'text-[#AAB8CC] hover:text-[#EAF4FF]'
+                }`}
+              >
+                <LayoutGrid className="w-4 h-4" />
+              </button>
+            </div>
 
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-1 p-1 rounded-xl bg-[#101B35] border border-[rgba(170,184,204,0.14)]">
-            <button
-              type="button"
-              onClick={() => setViewMode('table')}
-              aria-label={t('Vista de tabla')}
-              className={`p-2 rounded-lg transition-colors ${
-                viewMode === 'table'
-                  ? 'bg-gradient-to-r from-[#176BFF] to-[#2A7BFF] text-[#EAF4FF]'
-                  : 'text-[#AAB8CC] hover:text-[#EAF4FF]'
-              }`}
-            >
-              <List className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode('cards')}
-              aria-label={t('Vista de tarjetas')}
-              className={`p-2 rounded-lg transition-colors ${
-                viewMode === 'cards'
-                  ? 'bg-gradient-to-r from-[#176BFF] to-[#2A7BFF] text-[#EAF4FF]'
-                  : 'text-[#AAB8CC] hover:text-[#EAF4FF]'
-              }`}
-            >
-              <LayoutGrid className="w-4 h-4" />
-            </button>
-          </div>
-
-          {canCreate && (
-            <button
-              type="button"
-              onClick={openCreateModal}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#176BFF] to-[#2A7BFF] hover:from-[#2A7BFF] hover:to-[#176BFF] text-xs font-semibold text-[#EAF4FF] transition-all whitespace-nowrap shrink-0 shadow-lg shadow-[#176BFF]/20"
-            >
-              <Plus className="w-4 h-4" /> {t('Nuevo producto')}
-            </button>
-          )}
-        </div>
-      </motion.div>
+            {canCreate && (
+              <button
+                type="button"
+                onClick={openCreateModal}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#176BFF] to-[#2A7BFF] hover:from-[#2A7BFF] hover:to-[#176BFF] text-xs font-semibold text-[#EAF4FF] transition-all whitespace-nowrap shrink-0 shadow-lg shadow-[#176BFF]/20"
+              >
+                <Plus className="w-4 h-4" /> {t('Nuevo producto')}
+              </button>
+            )}
+          </>
+        }
+      />
 
       {/* Filters Toolbar */}
       <motion.div
@@ -390,11 +463,27 @@ export default function ProductosPage() {
                       {p.sku}
                     </td>
                     <td className="py-3 px-4">
-                      <div className="font-medium text-[#EAF4FF]">{p.name}</div>
+                      <div className="flex items-center gap-3">
+                        <div className="h-11 w-11 shrink-0 overflow-hidden rounded-lg border border-white/10 bg-[#080D1B]">
+                          <ProductArtwork
+                            sku={p.sku}
+                            name={p.name}
+                            category={p.category}
+                            imageUrl={p.imageUrl}
+                            compact
+                          />
+                        </div>
+                        <div className="font-medium text-[#EAF4FF]">{p.name}</div>
+                      </div>
                     </td>
                     <td className="py-3 px-4 text-xs text-[#AAB8CC] whitespace-nowrap">{p.category}</td>
                     <td className="py-3 px-4 text-right font-mono-tabular text-[#EAF4FF] whitespace-nowrap">
-                      {formatCOP(p.price)}
+                      <span>{formatCOP(getDiscountedPrice(p))}</span>
+                      {p.discountPercentage > 0 && (
+                        <span className="ml-2 text-xs text-[#AAB8CC] line-through">
+                          {formatCOP(p.price)}
+                        </span>
+                      )}
                     </td>
                     <td className="py-3 px-4 text-right font-mono-tabular font-semibold text-[#EAF4FF] whitespace-nowrap">
                       {p.stock} u.
@@ -451,7 +540,22 @@ export default function ProductosPage() {
               <div>
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-mono-tabular text-[#00D9FF]">{p.sku}</span>
-                  {renderStockIndicator(p)}
+                  <span className="inline-flex items-center gap-1.5">
+                    {p.discountPercentage > 0 && (
+                      <span className="rounded-full bg-rose-500/15 px-2 py-0.5 text-[10px] font-semibold text-rose-300">
+                        -{p.discountPercentage}%
+                      </span>
+                    )}
+                    {renderStockIndicator(p)}
+                  </span>
+                </div>
+                <div className="mt-3 h-56 overflow-hidden rounded-xl border border-white/10 bg-[#080D1B]">
+                  <ProductArtwork
+                    sku={p.sku}
+                    name={p.name}
+                    category={p.category}
+                    imageUrl={p.imageUrl}
+                  />
                 </div>
                 <h3 className="mt-2 font-display text-base font-bold text-[#EAF4FF]">{p.name}</h3>
                 <p className="mt-1 text-xs text-[#AAB8CC]">
@@ -462,8 +566,13 @@ export default function ProductosPage() {
               <div className="pt-3 border-t border-[rgba(170,184,204,0.1)] flex items-center justify-between">
                 <div>
                   <div className="text-sm font-bold font-mono-tabular text-[#EAF4FF]">
-                    {formatCOP(p.price)}
+                    {formatCOP(getDiscountedPrice(p))}
                   </div>
+                  {p.discountPercentage > 0 && (
+                    <div className="text-[11px] font-mono-tabular text-[#AAB8CC] line-through">
+                      {formatCOP(p.price)}
+                    </div>
+                  )}
                   <div className="text-xs font-mono-tabular text-[#AAB8CC]">
                     {p.stock} unidades
                   </div>
@@ -515,12 +624,20 @@ export default function ProductosPage() {
               initial={{ opacity: 0, scale: 0.96 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.96 }}
-              className="w-full max-w-lg rounded-2xl border border-[rgba(170,184,204,0.2)] bg-[#101B35] p-6 shadow-2xl"
+              className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-[rgba(170,184,204,0.2)] bg-[#101B35] p-6 shadow-2xl sm:p-8"
             >
+              <div className="mb-5 h-64 overflow-hidden rounded-2xl border border-white/10 bg-[#080D1B] sm:h-80">
+                <ProductArtwork
+                  sku={detailProduct.sku}
+                  name={detailProduct.name}
+                  category={detailProduct.category}
+                  imageUrl={detailProduct.imageUrl}
+                />
+              </div>
               <div className="flex items-start justify-between gap-4">
                 <div>
-                  <span className="text-xs font-mono-tabular text-[#00D9FF]">{detailProduct.sku}</span>
-                  <h2 className="mt-1 font-display text-xl font-bold text-[#EAF4FF]">
+                  <span className="text-sm font-mono-tabular text-[#00D9FF]">{detailProduct.sku}</span>
+                  <h2 className="mt-1 font-display text-2xl font-bold text-[#EAF4FF]">
                     {detailProduct.name}
                   </h2>
                 </div>
@@ -533,31 +650,64 @@ export default function ProductosPage() {
                   <X className="w-5 h-5" />
                 </button>
               </div>
-              <div className="mt-5 grid grid-cols-2 gap-3 text-xs">
-                <div className="rounded-xl bg-[#080D1B] p-3 border border-[rgba(170,184,204,0.12)]">
+              <div className="mt-6 grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
+                <div className="rounded-xl bg-[#080D1B] p-4 border border-[rgba(170,184,204,0.12)]">
                   <div className="text-[#AAB8CC]">{t('Categoría')}</div>
                   <div className="mt-1 font-semibold text-[#EAF4FF]">{detailProduct.category}</div>
                 </div>
-                <div className="rounded-xl bg-[#080D1B] p-3 border border-[rgba(170,184,204,0.12)]">
+                <div className="rounded-xl bg-[#080D1B] p-4 border border-[rgba(170,184,204,0.12)]">
                   <div className="text-[#AAB8CC]">{t('Precio unitario')}</div>
                   <div className="mt-1 font-mono-tabular font-semibold text-[#00D9FF]">
-                    {formatCOP(detailProduct.price)}
+                    {formatCOP(getDiscountedPrice(detailProduct))}
                   </div>
+                  {detailProduct.discountPercentage > 0 && (
+                    <div className="mt-0.5 text-[11px] text-[#AAB8CC] line-through">
+                      {formatCOP(detailProduct.price)}
+                    </div>
+                  )}
                 </div>
-                <div className="rounded-xl bg-[#080D1B] p-3 border border-[rgba(170,184,204,0.12)]">
+                <div className="rounded-xl bg-[#080D1B] p-4 border border-[rgba(170,184,204,0.12)]">
                   <div className="text-[#AAB8CC]">{t('Stock actual')}</div>
                   <div className="mt-1 font-mono-tabular font-semibold text-[#EAF4FF]">
                     {detailProduct.stock} unidades
                   </div>
                 </div>
-                <div className="rounded-xl bg-[#080D1B] p-3 border border-[rgba(170,184,204,0.12)]">
+                <div className="rounded-xl bg-[#080D1B] p-4 border border-[rgba(170,184,204,0.12)]">
                   <div className="text-[#AAB8CC]">{t('Marca')}</div>
                   <div className="mt-1 font-semibold text-[#EAF4FF]">{detailProduct.supplier}</div>
                 </div>
               </div>
               <div className="mt-4 flex items-center justify-between">
                 <div>{renderStockIndicator(detailProduct)}</div>
+                {detailProduct.discountPercentage > 0 && (
+                  <span className="rounded-full bg-rose-500/15 px-2.5 py-1 text-xs font-semibold text-rose-300">
+                    -{detailProduct.discountPercentage}% {t('descuento')}
+                  </span>
+                )}
               </div>
+              {detailProduct.description && (
+                <p className="mt-5 text-sm leading-6 text-[#AAB8CC]">{detailProduct.description}</p>
+              )}
+              {(detailProduct.presentation || detailProduct.warranty) && (
+                <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {detailProduct.presentation && <div className="rounded-xl border border-[rgba(170,184,204,0.12)] bg-[#080D1B] p-3"><p className="text-xs text-[#AAB8CC]">{t('Presentación')}</p><p className="mt-1 text-sm font-medium text-[#EAF4FF]">{detailProduct.presentation}</p></div>}
+                  {detailProduct.warranty && <div className="rounded-xl border border-[rgba(170,184,204,0.12)] bg-[#080D1B] p-3"><p className="text-xs text-[#AAB8CC]">{t('Garantía')}</p><p className="mt-1 text-sm font-medium text-[#EAF4FF]">{detailProduct.warranty}</p></div>}
+                </div>
+              )}
+              {Object.keys(detailProduct.specifications).length > 0 && (
+                <dl className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {Object.entries(detailProduct.specifications).map(([name, value]) => <div key={name} className="rounded-xl border border-[rgba(170,184,204,0.12)] p-3"><dt className="text-xs text-[#AAB8CC]">{name}</dt><dd className="mt-1 text-sm font-medium text-[#EAF4FF]">{value}</dd></div>)}
+                </dl>
+              )}
+              {detailProduct.galleryImages.length > 0 && (
+                <div className="mt-5 grid grid-cols-3 gap-2 sm:grid-cols-4">
+                  {detailProduct.galleryImages.map((image, index) => (
+                    <div key={`${image}-${index}`} className="aspect-square overflow-hidden rounded-xl border border-[rgba(170,184,204,0.12)] bg-[#080D1B]">
+                      <ProductArtwork sku={detailProduct.sku} name={detailProduct.name} category={detailProduct.category} imageUrl={image} compact />
+                    </div>
+                  ))}
+                </div>
+              )}
             </motion.div>
           </div>
         )}
@@ -643,7 +793,7 @@ export default function ProductosPage() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label htmlFor="prd-price" className="block text-xs font-medium text-[#AAB8CC] mb-1">
-                      {t('Precio (COP)')} *
+                      {t('Precio de lista (COP)')} *
                     </label>
                     <input
                       id="prd-price"
@@ -696,6 +846,122 @@ export default function ProductosPage() {
                         { value: 'false', label: t('No disponible') },
                       ]}
                     />
+                  </div>
+                </div>
+
+                <label className="flex items-start gap-3 rounded-xl border border-[rgba(170,184,204,0.2)] bg-[#101B35] p-3">
+                  <input
+                    type="checkbox"
+                    checked={form.featured}
+                    onChange={(event) => setForm({ ...form, featured: event.target.checked })}
+                    className="mt-0.5 h-4 w-4 accent-[#176BFF]"
+                  />
+                  <span>
+                    <span className="block text-sm font-semibold text-[#EAF4FF]">{t('Mostrar como destacado en la tienda')}</span>
+                    <span className="mt-1 block text-xs text-[#AAB8CC]">{t('Este producto podrá aparecer en la portada y en la selección editorial del catálogo.')}</span>
+                  </span>
+                </label>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label htmlFor="prd-discount" className="block text-xs font-medium text-[#AAB8CC] mb-1">
+                      {t('Descuento (%)')}
+                    </label>
+                    <input
+                      id="prd-discount"
+                      type="number"
+                      min="0"
+                      max="100"
+                      step="0.01"
+                      value={form.discountPercentage}
+                      onChange={(e) => setForm({ ...form, discountPercentage: e.target.value })}
+                      className="w-full px-3 py-2 rounded-lg border border-[rgba(170,184,204,0.2)] bg-[#080D1B] text-sm text-[#EAF4FF] font-mono-tabular focus:outline-none focus:border-[#176BFF]"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="prd-image-url" className="block text-xs font-medium text-[#AAB8CC] mb-1">
+                      {t('Imagen del producto')}
+                    </label>
+                    <input
+                      id="prd-image-url"
+                      type="text"
+                      value={form.imageUrl}
+                      onChange={(e) => setForm({ ...form, imageUrl: e.target.value })}
+                      placeholder="/images/producto.webp o https://..."
+                      className="w-full px-3 py-2 rounded-lg border border-[rgba(170,184,204,0.2)] bg-[#080D1B] text-sm text-[#EAF4FF] focus:outline-none focus:border-[#176BFF]"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label htmlFor="prd-description" className="block text-xs font-medium text-[#AAB8CC] mb-1">
+                    {t('Descripción y uso')}
+                  </label>
+                  <textarea
+                    id="prd-description"
+                    maxLength={4000}
+                    rows={3}
+                    value={form.description}
+                    onChange={(e) => setForm({ ...form, description: e.target.value })}
+                    placeholder={t('Describe para qué sirve y sus beneficios.')}
+                    className="w-full resize-y rounded-lg border border-[rgba(170,184,204,0.2)] bg-[#080D1B] px-3 py-2 text-sm text-[#EAF4FF] focus:outline-none focus:border-[#176BFF]"
+                  />
+                </div>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="prd-presentation" className="block text-xs font-medium text-[#AAB8CC] mb-1">
+                      {t('Presentación')}
+                    </label>
+                    <input
+                      id="prd-presentation"
+                      maxLength={120}
+                      value={form.presentation}
+                      onChange={(e) => setForm({ ...form, presentation: e.target.value })}
+                      className="w-full rounded-lg border border-[rgba(170,184,204,0.2)] bg-[#080D1B] px-3 py-2 text-sm text-[#EAF4FF] focus:outline-none focus:border-[#176BFF]"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="prd-warranty" className="block text-xs font-medium text-[#AAB8CC] mb-1">
+                      {t('Garantía')}
+                    </label>
+                    <input
+                      id="prd-warranty"
+                      maxLength={200}
+                      value={form.warranty}
+                      onChange={(e) => setForm({ ...form, warranty: e.target.value })}
+                      className="w-full rounded-lg border border-[rgba(170,184,204,0.2)] bg-[#080D1B] px-3 py-2 text-sm text-[#EAF4FF] focus:outline-none focus:border-[#176BFF]"
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="prd-gallery" className="block text-xs font-medium text-[#AAB8CC] mb-1">
+                      {t('Galería de imágenes')} · {t('Una ruta o URL por línea')}
+                    </label>
+                    <textarea
+                      id="prd-gallery"
+                      rows={3}
+                      value={form.galleryImages}
+                      onChange={(e) => setForm({ ...form, galleryImages: e.target.value })}
+                      placeholder="/images/producto-2.webp"
+                      className="w-full resize-y rounded-lg border border-[rgba(170,184,204,0.2)] bg-[#080D1B] px-3 py-2 text-sm text-[#EAF4FF] focus:outline-none focus:border-[#176BFF]"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="prd-specifications" className="block text-xs font-medium text-[#AAB8CC] mb-1">
+                      {t('Características')} · {t('Una por línea')}
+                    </label>
+                    <textarea
+                      id="prd-specifications"
+                      rows={3}
+                      value={form.specifications}
+                      onChange={(e) => setForm({ ...form, specifications: e.target.value })}
+                      placeholder={t('Material: Acero inoxidable')}
+                      className="w-full resize-y rounded-lg border border-[rgba(170,184,204,0.2)] bg-[#080D1B] px-3 py-2 text-sm text-[#EAF4FF] focus:outline-none focus:border-[#176BFF]"
+                    />
+                    <p className="mt-1.5 text-[11px] leading-5 text-[#AAB8CC]">
+                      {t('Para mostrar origen, fabricante o creador, agrega cada dato en Características como nombre: valor.')}
+                    </p>
                   </div>
                 </div>
 

@@ -1,28 +1,18 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
+from app.core.dependencies import obtener_usuario_actual, requerir_roles
+from app.core.security import create_access_token, get_password_hash, verify_password
 from app.database.connection import get_db
-from app.models.rol import Rol
 from app.models.usuario import Usuario
-
 from app.schemas.usuario import (
+    UsuarioCambiarContrasena,
+    UsuarioCambiarRol,
     UsuarioCrear,
-    UsuarioRespuesta,
     UsuarioLogin,
-    UsuarioCambiarRol
+    UsuarioPerfilActualizar,
+    UsuarioRespuesta,
 )
-
-from app.core.security import (
-    get_password_hash,
-    verify_password,
-    create_access_token
-)
-
-from app.core.dependencies import (
-    obtener_usuario_actual,
-    requerir_roles
-)
-
 
 router = APIRouter(
     prefix="/usuarios",
@@ -119,6 +109,37 @@ def mi_perfil(
     usuario: Usuario = Depends(obtener_usuario_actual)
 ):
     return usuario
+
+
+@router.patch("/me/perfil", response_model=UsuarioRespuesta)
+def actualizar_perfil(
+    datos: UsuarioPerfilActualizar,
+    db: Session = Depends(get_db),
+    usuario: Usuario = Depends(requerir_roles("cliente")),
+):
+    for field, value in datos.model_dump().items():
+        setattr(usuario, field, value)
+    db.commit()
+    db.refresh(usuario)
+    return usuario
+
+
+@router.post("/me/cambiar-contrasena")
+def cambiar_contrasena(
+    datos: UsuarioCambiarContrasena,
+    db: Session = Depends(get_db),
+    usuario: Usuario = Depends(obtener_usuario_actual),
+):
+    if not verify_password(datos.contrasena_actual, usuario.password_hash):
+        raise HTTPException(status_code=400, detail="La contraseña actual no es correcta")
+    if verify_password(datos.contrasena_nueva, usuario.password_hash):
+        raise HTTPException(
+            status_code=400,
+            detail="La contraseña nueva debe ser diferente a la actual",
+        )
+    usuario.password_hash = get_password_hash(datos.contrasena_nueva)
+    db.commit()
+    return {"mensaje": "Contraseña actualizada correctamente"}
 
 
 

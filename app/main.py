@@ -3,10 +3,14 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.routers import (
     asistente,
+    clientes,
+    cotizaciones,
     estadisticas,
     movimientos,
+    notificaciones,
     pedidos,
     productos,
+    soporte,
     usuarios,
     ventas,
 )
@@ -49,6 +53,8 @@ app.add_middleware(
     allow_origins=[
         "http://localhost:5173",
         "http://127.0.0.1:5173",
+        "http://localhost:4173",
+        "http://127.0.0.1:4173",
         "http://localhost:3000",
         "http://127.0.0.1:3000",
         "https://proyecto-final-jdavidcf.vercel.app",
@@ -66,6 +72,10 @@ app.include_router(movimientos.router)
 app.include_router(estadisticas.router)
 app.include_router(pedidos.router)
 app.include_router(asistente.router)
+app.include_router(clientes.router)
+app.include_router(notificaciones.router)
+app.include_router(cotizaciones.router)
+app.include_router(soporte.router)
 
 
 @app.get("/")

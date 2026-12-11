@@ -17,6 +17,7 @@ import type { StatsSummary } from '../types/stocknova';
 import { AnimatedNumber } from '../components/planes/AnimatedNumber';
 import { useTheme } from '../context/ThemeContext';
 import { useLanguage } from '../context/LanguageContext';
+import { ModulePageHeader } from '../components/ModulePageHeader';
 
 export default function EstadisticasPage() {
   const { theme } = useTheme();
@@ -75,14 +76,12 @@ export default function EstadisticasPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#EAF4FF]">
-          {t('Estadísticas ejecutivas')}
-        </h1>
-        <p className="text-sm text-[#AAB8CC] mt-1">
-          {t('Análisis consolidado de ingresos, rotación de productos y valoración de bodega')}
-        </p>
-      </div>
+      <ModulePageHeader
+        icon={<BarChart3 />}
+        section={t('Inteligencia de almacén')}
+        title={t('Estadísticas e indicadores')}
+        description={t('Análisis consolidado de ingresos, rotación de productos y valoración de bodega')}
+      />
 
       {/* 4 Analytical KPIs */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">

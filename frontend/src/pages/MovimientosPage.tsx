@@ -1,12 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { ArrowDownLeft, ArrowUpRight, Plus, RefreshCw, X } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, History, Plus, RefreshCw, X } from 'lucide-react';
 import { extractApiError, movementsService, productsService } from '../services/api';
 import { applyMovementDelta } from '../utils/inventoryMath';
 import type { InventoryMovement, MovementType, Product } from '../types/stocknova';
 import { AnimatedSelect } from '../components/planes/AnimatedSelect';
 import { ActivityFeed } from '../components/planes/ActivityFeed';
 import { useLanguage } from '../context/LanguageContext';
+import { ModulePageHeader } from '../components/ModulePageHeader';
 
 export default function MovimientosPage() {
   const { t } = useLanguage();
@@ -115,24 +116,21 @@ export default function MovimientosPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#EAF4FF]">
-            {t('Movimientos de inventario')}
-          </h1>
-          <p className="text-sm text-[#AAB8CC] mt-1">
-            {t('Trazabilidad de entradas, salidas y ajustes físicos por producto y responsable')}
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={openModal}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#176BFF] hover:bg-[#2A7BFF] text-xs font-semibold text-[#EAF4FF] transition-colors whitespace-nowrap shrink-0"
-        >
-          <Plus className="w-4 h-4" /> {t('Registrar entrada o ajuste')}
-        </button>
-      </div>
+      <ModulePageHeader
+        icon={<History />}
+        section={t('Trazabilidad de bodega')}
+        title={t('Movimientos de inventario')}
+        description={t('Trazabilidad de entradas, salidas y ajustes físicos por producto y responsable')}
+        actions={
+          <button
+            type="button"
+            onClick={openModal}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#176BFF] hover:bg-[#2A7BFF] text-xs font-semibold text-[#EAF4FF] transition-colors whitespace-nowrap shrink-0"
+          >
+            <Plus className="w-4 h-4" /> {t('Registrar entrada o ajuste')}
+          </button>
+        }
+      />
 
       {/* Type Summary Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">

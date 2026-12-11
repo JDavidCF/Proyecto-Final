@@ -1,7 +1,7 @@
 import React from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { MotionConfig } from 'motion/react';
-import { AuthProvider } from './context/AuthContext';
+import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { AccessibilityProvider } from './context/AccessibilityContext';
 import { LanguageProvider } from './context/LanguageContext';
@@ -13,12 +13,25 @@ import LandingPage from './pages/LandingPage';
 import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
 import DashboardOverviewPage from './pages/DashboardOverviewPage';
+import CustomerOrderHistoryPage from './pages/CustomerOrderHistoryPage';
 import ProductosPage from './pages/ProductosPage';
 import VentasPage from './pages/VentasPage';
 import MovimientosPage from './pages/MovimientosPage';
 import PedidosPage from './pages/PedidosPage';
 import EstadisticasPage from './pages/EstadisticasPage';
 import UsuariosPage from './pages/UsuariosPage';
+import FavoritesPage from './pages/FavoritesPage';
+import CompareProductsPage from './pages/CompareProductsPage';
+import CustomerAccountPage from './pages/CustomerAccountPage';
+import QuotesPage from './pages/QuotesPage';
+import CustomerHelpPage from './pages/CustomerHelpPage';
+
+function OrdersRoute() {
+  const { user } = useAuth();
+  return user?.role === 'CLIENTE'
+    ? <Navigate to="/app/historial-compras" replace />
+    : <ProtectedRoute requiredModule="pedidos"><PedidosPage /></ProtectedRoute>;
+}
 
 export default function App() {
   return (
@@ -77,8 +90,16 @@ export default function App() {
                     <Route
                       path="pedidos"
                       element={
-                        <ProtectedRoute requiredModule="pedidos">
-                          <PedidosPage />
+                        <ProtectedRoute>
+                          <OrdersRoute />
+                        </ProtectedRoute>
+                      }
+                    />
+                    <Route
+                      path="historial-compras"
+                      element={
+                        <ProtectedRoute requiredModule="historial">
+                          <CustomerOrderHistoryPage />
                         </ProtectedRoute>
                       }
                     />
@@ -95,6 +116,46 @@ export default function App() {
                       element={
                         <ProtectedRoute requiredModule="usuarios">
                           <UsuariosPage />
+                        </ProtectedRoute>
+                      }
+                    />
+                    <Route
+                      path="favoritos"
+                      element={
+                        <ProtectedRoute requiredModule="favoritos">
+                          <FavoritesPage />
+                        </ProtectedRoute>
+                      }
+                    />
+                    <Route
+                      path="comparar"
+                      element={
+                        <ProtectedRoute requiredModule="comparar">
+                          <CompareProductsPage />
+                        </ProtectedRoute>
+                      }
+                    />
+                    <Route
+                      path="cuenta"
+                      element={
+                        <ProtectedRoute requiredModule="cuenta">
+                          <CustomerAccountPage />
+                        </ProtectedRoute>
+                      }
+                    />
+                    <Route
+                      path="cotizaciones"
+                      element={
+                        <ProtectedRoute requiredModule="cotizaciones">
+                          <QuotesPage />
+                        </ProtectedRoute>
+                      }
+                    />
+                    <Route
+                      path="ayuda"
+                      element={
+                        <ProtectedRoute requiredModule="ayuda">
+                          <CustomerHelpPage />
                         </ProtectedRoute>
                       }
                     />

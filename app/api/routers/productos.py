@@ -1,13 +1,19 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
+from app.core.dependencies import obtener_usuario_actual, requerir_roles
+from app.core.notifications import notificar_usuario
 from app.database.connection import get_db
+from app.models.cotizacion import DetalleCotizacion
+from app.models.favorito import Favorito
+from app.models.notificacion import Notificacion
 from app.models.producto import Producto
-from app.schemas.producto import ProductoCrear, ProductoRespuesta
-
 from app.models.usuario import Usuario
-from app.core.dependencies import requerir_roles
-
+from app.schemas.producto import (
+    ProductoClienteRespuesta,
+    ProductoCrear,
+    ProductoRespuesta,
+)
 
 router = APIRouter(
     prefix="/productos",
@@ -15,11 +21,14 @@ router = APIRouter(
 )
 
 
-@router.get("/", response_model=list[ProductoRespuesta])
+@router.get("/")
 def mostrar_productos(
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    usuario: Usuario = Depends(obtener_usuario_actual),
 ):
-    return db.query(Producto).all()
+    productos = db.query(Producto).all()
+    schema = ProductoClienteRespuesta if usuario.rol == "cliente" else ProductoRespuesta
+    return [schema.model_validate(producto) for producto in productos]
 
 
 
@@ -53,12 +62,13 @@ def crear_producto(
 
 
 
-@router.get("/buscar", response_model=list[ProductoRespuesta])
+@router.get("/buscar")
 def buscar_productos(
     nombre: str | None = None,
     categoria: str | None = None,
     disponible: bool | None = None,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    usuario: Usuario = Depends(obtener_usuario_actual),
 ):
     consulta = db.query(Producto)
 
@@ -77,15 +87,17 @@ def buscar_productos(
             Producto.disponible == disponible
         )
 
-    return consulta.all()
+    schema = ProductoClienteRespuesta if usuario.rol == "cliente" else ProductoRespuesta
+    return [schema.model_validate(producto) for producto in consulta.all()]
 
 
 
 
-@router.get("/{producto_id}", response_model=ProductoRespuesta)
+@router.get("/{producto_id}")
 def consultar_producto(
     producto_id: int,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    usuario: Usuario = Depends(obtener_usuario_actual),
 ):
     producto = db.query(Producto).filter(
         Producto.id == producto_id
@@ -97,7 +109,8 @@ def consultar_producto(
             detail="Producto no encontrado"
         )
 
-    return producto
+    schema = ProductoClienteRespuesta if usuario.rol == "cliente" else ProductoRespuesta
+    return schema.model_validate(producto)
 
 
 
@@ -131,8 +144,39 @@ def actualizar_producto(
             detail="Ya existe otro producto con ese codigo"
         )
 
-    for campo, valor in datos.model_dump().items():
+    estaba_disponible = producto.disponible and producto.stock > 0
+    for campo, valor in datos.model_dump(exclude_unset=True).items():
         setattr(producto, campo, valor)
+
+    esta_disponible = producto.disponible and producto.stock > 0
+    if esta_disponible and not estaba_disponible:
+        favoritos = db.query(Favorito).filter(
+            Favorito.producto_id == producto.id
+        ).all()
+        for favorito in favoritos:
+            notificar_usuario(
+                db,
+                favorito.usuario_id,
+                tipo="favorito_disponible",
+                titulo="Un producto de tus favoritos volvió",
+                mensaje=f"{producto.nombre} vuelve a estar disponible.",
+                severidad="success",
+                referencia_tipo="producto",
+                referencia_id=producto.id,
+            )
+
+    stock_bajo = producto.disponible and producto.stock <= 5
+    alertas_stock = db.query(Notificacion).filter(
+        Notificacion.tipo == "stock_bajo",
+        Notificacion.referencia_tipo == "producto",
+        Notificacion.referencia_id == producto.id,
+        Notificacion.resuelta_en.is_(None),
+    ).all()
+    if not stock_bajo:
+        from datetime import datetime, timezone
+
+        for alerta in alertas_stock:
+            alerta.resuelta_en = datetime.now(timezone.utc)
 
     db.commit()
     db.refresh(producto)
@@ -156,6 +200,14 @@ def eliminar_producto(
         raise HTTPException(
             status_code=404,
             detail="Producto no encontrado"
+        )
+
+    if db.query(DetalleCotizacion).filter(
+        DetalleCotizacion.producto_id == producto_id
+    ).first() is not None:
+        raise HTTPException(
+            status_code=409,
+            detail="No puedes eliminar un producto incluido en cotizaciones históricas",
         )
 
     db.delete(producto)

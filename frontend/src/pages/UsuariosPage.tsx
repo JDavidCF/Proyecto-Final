@@ -5,6 +5,7 @@ import { extractApiError, usersService } from '../services/api';
 import type { User, UserRole } from '../types/stocknova';
 import { AnimatedSelect } from '../components/planes/AnimatedSelect';
 import { useLanguage } from '../context/LanguageContext';
+import { ModulePageHeader } from '../components/ModulePageHeader';
 
 export default function UsuariosPage() {
   const { user: currentUser } = useAuth();
@@ -63,14 +64,12 @@ export default function UsuariosPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#EAF4FF]">
-          {t('Administración de usuarios y roles')}
-        </h1>
-        <p className="text-sm text-[#AAB8CC] mt-1">
-          {t('Control de acceso RBAC validado en servidor para administradores, empleados y clientes')}
-        </p>
-      </div>
+      <ModulePageHeader
+        icon={<Shield />}
+        section={t('Gobernanza y roles')}
+        title={t('Directorio de usuarios y roles')}
+        description={t('Control de acceso RBAC validado en servidor para administradores, empleados y clientes')}
+      />
 
       {/* Role KPIs */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">

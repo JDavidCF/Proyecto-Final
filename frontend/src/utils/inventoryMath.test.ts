@@ -5,6 +5,7 @@ import {
   calculateSaleItemsTotal,
   computeInventoryValuation,
   formatCOP,
+  getDiscountedPrice,
   getStockHealth,
   rankTopSellingProducts,
 } from './inventoryMath';
@@ -32,19 +33,37 @@ test('calculateSaleItemsTotal rounds cleanly to two decimals', () => {
   assert.equal(total, 45.48);
 });
 
+test('getDiscountedPrice applies product discounts and rounds to cents', () => {
+  assert.equal(getDiscountedPrice({ price: 389000, discountPercentage: 15 }), 330650);
+  assert.equal(getDiscountedPrice({ price: 99.99, discountPercentage: 10 }), 89.99);
+  assert.equal(getDiscountedPrice({ price: 100, discountPercentage: 0 }), 100);
+});
+
 test('computeInventoryValuation calculates totals and low/out counts', () => {
   const sample: Product[] = [
     {
       id: '1', sku: 'A1', name: 'A', category: 'Cat',
       price: 100, stock: 10, supplier: 'S', available: true,
+      featured: false,
+      imageUrl: null, discountPercentage: 0,
+      availabilityLevel: 'DISPONIBLE', description: null, galleryImages: [],
+      specifications: {}, presentation: null, warranty: null,
     },
     {
       id: '2', sku: 'A2', name: 'B', category: 'Cat',
       price: 50, stock: 2, supplier: 'S', available: true,
+      featured: false,
+      imageUrl: null, discountPercentage: 0,
+      availabilityLevel: 'POCAS_UNIDADES', description: null, galleryImages: [],
+      specifications: {}, presentation: null, warranty: null,
     },
     {
       id: '3', sku: 'A3', name: 'C', category: 'Cat',
       price: 40, stock: 0, supplier: 'S', available: true,
+      featured: false,
+      imageUrl: null, discountPercentage: 0,
+      availabilityLevel: 'AGOTADO', description: null, galleryImages: [],
+      specifications: {}, presentation: null, warranty: null,
     },
   ];
   const val = computeInventoryValuation(sample);

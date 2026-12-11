@@ -1,12 +1,14 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Eye, Plus, Receipt, TrendingUp, X } from 'lucide-react';
+import { Eye, Plus, Receipt, ShoppingBag, TrendingUp, X } from 'lucide-react';
 import { extractApiError, productsService, salesService } from '../services/api';
-import { calculateSaleItemsTotal, formatCOP } from '../utils/inventoryMath';
+import { calculateSaleItemsTotal, formatCOP, getDiscountedPrice } from '../utils/inventoryMath';
 import type { Product, Sale } from '../types/stocknova';
+import { ProductArtwork } from '../components/ProductArtwork';
 import { AnimatedNumber } from '../components/planes/AnimatedNumber';
 import { AnimatedSelect } from '../components/planes/AnimatedSelect';
 import { useLanguage } from '../context/LanguageContext';
+import { ModulePageHeader } from '../components/ModulePageHeader';
 
 export default function VentasPage() {
   const { locale, t } = useLanguage();
@@ -52,7 +54,7 @@ export default function VentasPage() {
   const selectedProduct = products.find((product) => product.id === productId);
   const parsedQuantity = Number(quantity);
   const draftTotal = calculateSaleItemsTotal([
-    { quantity: parsedQuantity, unitPrice: selectedProduct?.price ?? 0 },
+    { quantity: parsedQuantity, unitPrice: selectedProduct ? getDiscountedPrice(selectedProduct) : 0 },
   ]);
 
   const handleSubmitSale = async (e: React.FormEvent) => {
@@ -70,10 +72,13 @@ export default function VentasPage() {
 
     setSubmitting(true);
     try {
-      const created = await salesService.create({ productId, quantity: parsedQuantity });
+      const created = await salesService.create({ productId, quantity: parsedQuantity }, selectedProduct);
       setSales((prev) => [created, ...prev]);
-      const refreshedProducts = await productsService.list();
-      setProducts(refreshedProducts);
+      setProducts((current) => current.map((product) => (
+        product.id === selectedProduct.id
+          ? { ...product, stock: product.stock - parsedQuantity }
+          : product
+      )));
       setModalOpen(false);
     } catch (err) {
       setFormError(extractApiError(err, t('No se pudo registrar la venta.')));
@@ -91,24 +96,21 @@ export default function VentasPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#EAF4FF]">
-            {t('Registro y panel comercial')}
-          </h1>
-          <p className="text-sm text-[#AAB8CC] mt-1">
-            {t('Facturación directa con descuento automático de existencias en almacén')}
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={openNewSaleModal}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#176BFF] hover:bg-[#2A7BFF] text-xs font-semibold text-[#EAF4FF] transition-colors whitespace-nowrap shrink-0"
-        >
-          <Plus className="w-4 h-4" /> {t('Registrar venta')}
-        </button>
-      </div>
+      <ModulePageHeader
+        icon={<ShoppingBag />}
+        section={t('Ventas')}
+        title={t('Ventas e ingresos del inventario')}
+        description={t('Facturación directa con descuento automático de existencias en almacén')}
+        actions={
+          <button
+            type="button"
+            onClick={openNewSaleModal}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#176BFF] hover:bg-[#2A7BFF] text-xs font-semibold text-[#EAF4FF] transition-colors whitespace-nowrap shrink-0"
+          >
+            <Plus className="w-4 h-4" /> {t('Registrar venta')}
+          </button>
+        }
+      />
 
       {/* KPI Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -187,16 +189,33 @@ export default function VentasPage() {
               <tbody className="divide-y divide-[rgba(170,184,204,0.08)]">
                 {sales.map((s) => {
                   const qtySum = s.items.reduce((acc, i) => acc + i.quantity, 0);
+                  const firstItem = s.items[0];
+                  const firstItemProduct = products.find((product) => product.id === firstItem?.productId);
                   return (
                     <tr key={s.id} className="hover:bg-[#EAF4FF]/[0.025] transition-colors">
                       <td className="py-3 px-4 font-mono-tabular text-xs text-[#00D9FF] whitespace-nowrap">
                         {s.code}
                       </td>
                       <td className="py-3 px-4">
-                        <div className="font-medium text-[#EAF4FF]">{s.items[0]?.productName}</div>
-                        <div className="text-xs font-mono-tabular text-[#AAB8CC]">{new Date(s.createdAt).toLocaleDateString(locale)}</div>
+                        <div className="flex items-center gap-3">
+                          <div className="h-11 w-11 shrink-0 overflow-hidden rounded-lg border border-white/10 bg-[#080D1B]">
+                            <ProductArtwork
+                              sku={firstItemProduct?.sku ?? firstItem?.sku ?? ''}
+                              name={firstItem?.productName ?? ''}
+                              category={firstItemProduct?.category}
+                              imageUrl={firstItemProduct?.imageUrl}
+                              compact
+                            />
+                          </div>
+                          <div>
+                            <div className="font-medium text-[#EAF4FF]">{firstItem?.productName}</div>
+                            <div className="text-xs font-mono-tabular text-[#AAB8CC]">{new Date(s.createdAt).toLocaleDateString(locale)}</div>
+                          </div>
+                        </div>
                       </td>
-                      <td className="py-3 px-4 text-xs text-[#AAB8CC]">{t('Usuario')} #{s.sellerId}</td>
+                      <td className="py-3 px-4 text-xs text-[#AAB8CC]">
+                        {s.sellerId ? `${t('Usuario')} #${s.sellerId}` : t('No disponible')}
+                      </td>
                       <td className="py-3 px-4 text-right font-mono-tabular text-xs text-[#EAF4FF]">
                         {qtySum} u.
                       </td>
@@ -242,7 +261,10 @@ export default function VentasPage() {
                     {selectedSale.items[0]?.productName}
                   </h2>
                   <p className="text-xs text-[#AAB8CC] mt-0.5">
-                    {t('Usuario responsable')} #{selectedSale.sellerId} · {new Date(selectedSale.createdAt).toLocaleString(locale)}
+                    {selectedSale.sellerId
+                      ? `${t('Usuario responsable')} #${selectedSale.sellerId} · `
+                      : ''}
+                    {new Date(selectedSale.createdAt).toLocaleString(locale)}
                   </p>
                 </div>
                 <button
@@ -256,19 +278,33 @@ export default function VentasPage() {
               </div>
 
               <div className="mt-5 rounded-xl border border-[rgba(170,184,204,0.12)] bg-[#080D1B] divide-y divide-[rgba(170,184,204,0.08)]">
-                {selectedSale.items.map((item, idx) => (
-                  <div key={idx} className="p-3.5 flex items-center justify-between gap-3 text-xs">
-                    <div>
-                      <div className="font-medium text-[#EAF4FF]">{item.productName}</div>
-                      <div className="font-mono-tabular text-[#AAB8CC]">
-                        {item.sku} · {item.quantity} × {formatCOP(item.unitPrice)}
+                {selectedSale.items.map((item) => {
+                  const saleProduct = products.find((product) => product.id === item.productId);
+                  return (
+                    <div key={item.productId} className="p-3.5 flex items-center justify-between gap-3 text-xs">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <div className="h-12 w-12 shrink-0 overflow-hidden rounded-lg border border-white/10 bg-[#101B35]">
+                          <ProductArtwork
+                            sku={saleProduct?.sku ?? item.sku}
+                            name={item.productName}
+                            category={saleProduct?.category}
+                            imageUrl={saleProduct?.imageUrl}
+                            compact
+                          />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="font-medium text-[#EAF4FF]">{item.productName}</div>
+                          <div className="font-mono-tabular text-[#AAB8CC]">
+                            {item.sku} · {item.quantity} × {formatCOP(item.unitPrice)}
+                          </div>
+                        </div>
                       </div>
+                      <span className="shrink-0 font-mono-tabular font-semibold text-[#EAF4FF]">
+                        {formatCOP(item.subtotal)}
+                      </span>
                     </div>
-                    <span className="font-mono-tabular font-semibold text-[#EAF4FF]">
-                      {formatCOP(item.subtotal)}
-                    </span>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
 
               <div className="mt-4 flex items-center justify-between pt-3 border-t border-[rgba(170,184,204,0.12)]">
@@ -325,9 +361,31 @@ export default function VentasPage() {
                     options={products.filter((product) => product.available && product.stock > 0).map((product) => ({
                       value: product.id,
                       label: `${product.name} (${product.stock} u.)`,
-                      hint: `${product.sku} · ${formatCOP(product.price)}`,
+                      hint: `${product.sku} · ${formatCOP(getDiscountedPrice(product))}`,
                     }))}
                   />
+                  {selectedProduct && (
+                    <div className="flex items-center gap-3 rounded-xl border border-[rgba(170,184,204,0.12)] bg-[#080D1B] p-3">
+                      <div className="h-16 w-16 shrink-0 overflow-hidden rounded-lg border border-white/10 bg-[#101B35]">
+                        <ProductArtwork
+                          sku={selectedProduct.sku}
+                          name={selectedProduct.name}
+                          category={selectedProduct.category}
+                          imageUrl={selectedProduct.imageUrl}
+                          compact
+                        />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="truncate text-sm font-semibold text-[#EAF4FF]">{selectedProduct.name}</div>
+                        <div className="text-xs font-mono-tabular text-[#AAB8CC]">
+                          {selectedProduct.sku} · {selectedProduct.stock} u.
+                        </div>
+                        <div className="mt-1 text-xs font-mono-tabular text-[#00D9FF]">
+                          {formatCOP(getDiscountedPrice(selectedProduct))}
+                        </div>
+                      </div>
+                    </div>
+                  )}
                   <div>
                     <label htmlFor="sale-quantity" className="block text-xs font-medium text-[#AAB8CC] mb-1.5">
                       {t('Cantidad')}
