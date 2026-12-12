@@ -380,7 +380,7 @@ export function CustomerStorefront({ products, loading, error, onRefresh }: Stor
 
   useEffect(() => {
     const isDetailOpen = detailProduct !== null;
-    if (!isDetailOpen) return;
+    if (!isDetailOpen || !detailDialogRef.current) return;
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const previousOverflow = document.body.style.overflow;
     const closeOnEscape = (event: KeyboardEvent) => {
@@ -646,122 +646,126 @@ export function CustomerStorefront({ products, loading, error, onRefresh }: Stor
         </div>
       )}
 
-      <AnimatePresence>
-        {detailProduct && (
-          createPortal(
-          <div
-            className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-black/70 p-4 backdrop-blur-sm"
-            onMouseDown={(event) => {
-              if (event.target === event.currentTarget) {
-                setDetailProduct(null);
-                setDetailImage(null);
-              }
-            }}
-          >
+      {createPortal(
+        <AnimatePresence>
+          {detailProduct && (
             <motion.div
-              ref={detailDialogRef}
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="product-detail-title"
-              tabIndex={-1}
-              initial={{ opacity: 0, y: 12, scale: 0.98 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 8, scale: 0.98 }}
-              className="max-h-[92dvh] w-full max-w-6xl overflow-y-auto overscroll-contain rounded-2xl border border-[var(--app-border)] bg-[var(--app-surface)] shadow-2xl focus:outline-none"
+              key={detailProduct.id}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-black/70 p-4 backdrop-blur-sm"
+              onMouseDown={(event) => {
+                if (event.target === event.currentTarget) {
+                  setDetailProduct(null);
+                  setDetailImage(null);
+                }
+              }}
             >
-              <div className="flex items-start justify-between gap-4 border-b border-[var(--app-border)] p-5 sm:p-6">
-                <div>
-                  <p className="font-mono-tabular text-xs text-[var(--module-accent)]">{detailProduct.sku}</p>
-                  <h2 id="product-detail-title" className="mt-1 text-2xl font-bold text-[var(--app-text)] sm:text-3xl">{detailProduct.name}</h2>
-                  <p className="mt-1 text-base text-[var(--app-muted)]">{detailProduct.category} · {detailProduct.supplier}</p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => { setDetailProduct(null); setDetailImage(null); }}
-                  aria-label={t('Cerrar detalles')}
-                  className="rounded-lg p-2 text-[var(--app-muted)] transition hover:bg-[var(--app-surface-raised)] hover:text-[var(--app-text)]"
-                >
-                  <X className="h-5 w-5" />
-                </button>
-              </div>
-
-              <div className="grid gap-6 p-5 sm:p-7 md:grid-cols-[minmax(0,1.1fr)_minmax(20rem,0.9fr)]">
-                <div>
-                <div className="aspect-square max-h-[34rem] overflow-hidden rounded-2xl border border-[var(--app-border)] bg-[#0b1222]">
-                  <ProductArtwork
-                    sku={detailProduct.sku}
-                    name={detailProduct.name}
-                    category={detailProduct.category}
-                    imageUrl={detailImage ?? detailProduct.imageUrl}
-                    loading="eager"
-                  />
-                </div>
-                {detailProduct.galleryImages.length > 0 && <div className="mt-3 flex gap-2 overflow-x-auto pb-2">
-                  {[detailProduct.imageUrl, ...detailProduct.galleryImages].filter((image): image is string => Boolean(image)).map((image, index) => <button key={`${image}-${index}`} type="button" aria-label={`${t('Ver imagen')} ${index + 1}`} aria-pressed={detailImage === image} onClick={() => setDetailImage(image)} className={`h-16 w-16 shrink-0 overflow-hidden rounded-xl border bg-[#0b1222] ${detailImage === image ? 'border-blue-400' : 'border-[var(--app-border)]'}`}><img src={image} alt="" loading="lazy" className="h-full w-full object-contain p-1" /></button>)}
-                </div>}
-                </div>
-                <div className="flex flex-col">
-                  <div className="flex-1">
-                    <p className="text-sm uppercase tracking-[0.12em] text-[var(--app-muted)]">{t('Precio unitario')}</p>
-                    <div className="mt-1"><ProductPrice product={detailProduct} large /></div>
-                    {detailProduct.discountPercentage > 0 && (
-                      <p className="mt-1 text-sm font-semibold text-rose-300">
-                        {t('Descuento aplicado')}: {detailProduct.discountPercentage}%
-                      </p>
-                    )}
-                    <p className={`mt-3 text-sm font-semibold ${detailProduct.availabilityLevel === 'AGOTADO' ? 'text-rose-400' : detailProduct.availabilityLevel === 'POCAS_UNIDADES' ? 'text-amber-500' : 'text-emerald-500'}`}>
-                      {detailProduct.availabilityLevel === 'AGOTADO' ? t('Agotado') : detailProduct.availabilityLevel === 'POCAS_UNIDADES' ? t('Pocas unidades') : t('Disponible')}
-                    </p>
-                    {detailProduct.description && <p className="mt-4 whitespace-pre-line text-sm leading-6 text-[var(--app-muted)]">{detailProduct.description}</p>}
-                    <dl className="mt-5 divide-y divide-[var(--app-border)] rounded-xl border border-[var(--app-border)] bg-[var(--app-canvas)] px-4 sm:px-5">
-                      {[
-                        [t('Código SKU'), detailProduct.sku],
-                        [t('Categoría'), detailProduct.category],
-                        [t('Marca'), detailProduct.supplier],
-                        ...(detailProduct.presentation ? [[t('Presentación'), detailProduct.presentation]] : []),
-                        ...(detailProduct.warranty ? [[t('Garantía'), detailProduct.warranty]] : []),
-                      ].map(([label, value]) => (
-                        <div key={label} className="flex items-center justify-between gap-3 py-4 text-sm">
-                          <dt className="text-[var(--app-muted)]">{label}</dt>
-                          <dd className="text-right font-medium text-[var(--app-text)]">{value}</dd>
-                        </div>
-                      ))}
-                    </dl>
-                    {Object.keys(detailProduct.specifications).length > 0 && <section className="mt-5">
-                      <h3 className="text-sm font-semibold text-[var(--app-text)]">{t('Características')}</h3>
-                      <dl className="mt-2 divide-y divide-[var(--app-border)] rounded-xl border border-[var(--app-border)] bg-[var(--app-canvas)] px-4">
-                        {Object.entries(detailProduct.specifications).map(([label, value]) => <div key={label} className="flex justify-between gap-3 py-3 text-sm"><dt className="text-[var(--app-muted)]">{label}</dt><dd className="text-right text-[var(--app-text)]">{value}</dd></div>)}
-                      </dl>
-                    </section>}
+              <motion.div
+                ref={detailDialogRef}
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="product-detail-title"
+                tabIndex={-1}
+                initial={{ opacity: 0, y: 12, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 8, scale: 0.98 }}
+                className="max-h-[92dvh] w-full max-w-6xl overflow-y-auto overscroll-contain rounded-2xl border border-[var(--app-border)] bg-[var(--app-surface)] shadow-2xl focus:outline-none"
+              >
+                <div className="flex items-start justify-between gap-4 border-b border-[var(--app-border)] p-5 sm:p-6">
+                  <div>
+                    <p className="font-mono-tabular text-xs text-[var(--module-accent)]">{detailProduct.sku}</p>
+                    <h2 id="product-detail-title" className="mt-1 text-2xl font-bold text-[var(--app-text)] sm:text-3xl">{detailProduct.name}</h2>
+                    <p className="mt-1 text-base text-[var(--app-muted)]">{detailProduct.category} · {detailProduct.supplier}</p>
                   </div>
-                  {detailProduct.availabilityLevel !== 'AGOTADO' && <label className="mt-5 block text-xs font-medium text-[var(--app-muted)]">{t('Cantidad')}
-                    <input type="text" inputMode="numeric" pattern="[0-9]*" value={detailQuantity} onChange={(event) => setDetailQuantity(Number(event.target.value.replace(/\D/g, '')))} className="mt-1 block w-28 rounded-xl border border-[var(--app-border)] bg-[var(--app-canvas)] px-3 py-2.5 text-sm text-[var(--app-text)]" />
-                  </label>}
                   <button
                     type="button"
-                    disabled={!detailProduct.available || detailProduct.availabilityLevel === 'AGOTADO' || detailQuantity < 1}
-                    onClick={() => {
-                      addToCart(detailProduct, detailQuantity);
-                      setDetailProduct(null);
-                    }}
-                    className="mt-5 inline-flex items-center justify-center gap-2 rounded-xl bg-[#176BFF] px-4 py-3 text-sm font-bold text-white transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:bg-slate-500 disabled:text-slate-200"
+                    onClick={() => { setDetailProduct(null); setDetailImage(null); }}
+                    aria-label={t('Cerrar detalles')}
+                    className="rounded-lg p-2 text-[var(--app-muted)] transition hover:bg-[var(--app-surface-raised)] hover:text-[var(--app-text)]"
                   >
-                    <ShoppingCart className="h-4 w-4" /> {t('Agregar al carrito')}
+                    <X className="h-5 w-5" />
                   </button>
                 </div>
-              </div>
-              {(detailProduct.description || detailProduct.galleryImages.length > 0 || Object.keys(detailProduct.specifications).length > 0) && <section className="border-t border-[var(--app-border)] p-5 sm:p-7">
-                <h3 className="font-semibold text-[var(--app-text)]">{t('Productos relacionados')}</h3>
-                <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                  {products.filter((product) => product.id !== detailProduct.id && product.category === detailProduct.category && product.availabilityLevel !== 'AGOTADO').slice(0, 3).map((product) => <button key={product.id} type="button" onClick={() => openProductDetails(product)} className="flex items-center gap-3 rounded-xl border border-[var(--app-border)] bg-[var(--app-canvas)] p-2 text-left"><span className="h-14 w-14 shrink-0 overflow-hidden rounded-lg bg-[#0b1222]"><ProductArtwork sku={product.sku} name={product.name} category={product.category} imageUrl={product.imageUrl} compact /></span><span className="min-w-0"><span className="block truncate text-xs font-semibold">{product.name}</span><span className="mt-1 block text-xs text-[var(--app-muted)]">{formatCOP(getDiscountedPrice(product))}</span></span></button>)}
+
+                <div className="grid gap-6 p-5 sm:p-7 md:grid-cols-[minmax(0,1.1fr)_minmax(20rem,0.9fr)]">
+                  <div>
+                  <div className="aspect-square max-h-[34rem] overflow-hidden rounded-2xl border border-[var(--app-border)] bg-[#0b1222]">
+                    <ProductArtwork
+                      sku={detailProduct.sku}
+                      name={detailProduct.name}
+                      category={detailProduct.category}
+                      imageUrl={detailImage ?? detailProduct.imageUrl}
+                      loading="eager"
+                    />
+                  </div>
+                  {detailProduct.galleryImages.length > 0 && <div className="mt-3 flex gap-2 overflow-x-auto pb-2">
+                    {[detailProduct.imageUrl, ...detailProduct.galleryImages].filter((image): image is string => Boolean(image)).map((image, index) => <button key={`${image}-${index}`} type="button" aria-label={`${t('Ver imagen')} ${index + 1}`} aria-pressed={detailImage === image} onClick={() => setDetailImage(image)} className={`h-16 w-16 shrink-0 overflow-hidden rounded-xl border bg-[#0b1222] ${detailImage === image ? 'border-blue-400' : 'border-[var(--app-border)]'}`}><img src={image} alt="" loading="lazy" className="h-full w-full object-contain p-1" /></button>)}
+                  </div>}
+                  </div>
+                  <div className="flex flex-col">
+                    <div className="flex-1">
+                      <p className="text-sm uppercase tracking-[0.12em] text-[var(--app-muted)]">{t('Precio unitario')}</p>
+                      <div className="mt-1"><ProductPrice product={detailProduct} large /></div>
+                      {detailProduct.discountPercentage > 0 && (
+                        <p className="mt-1 text-sm font-semibold text-rose-300">
+                          {t('Descuento aplicado')}: {detailProduct.discountPercentage}%
+                        </p>
+                      )}
+                      <p className={`mt-3 text-sm font-semibold ${detailProduct.availabilityLevel === 'AGOTADO' ? 'text-rose-400' : detailProduct.availabilityLevel === 'POCAS_UNIDADES' ? 'text-amber-500' : 'text-emerald-500'}`}>
+                        {detailProduct.availabilityLevel === 'AGOTADO' ? t('Agotado') : detailProduct.availabilityLevel === 'POCAS_UNIDADES' ? t('Pocas unidades') : t('Disponible')}
+                      </p>
+                      {detailProduct.description && <p className="mt-4 whitespace-pre-line text-sm leading-6 text-[var(--app-muted)]">{detailProduct.description}</p>}
+                      <dl className="mt-5 divide-y divide-[var(--app-border)] rounded-xl border border-[var(--app-border)] bg-[var(--app-canvas)] px-4 sm:px-5">
+                        {[
+                          [t('Código SKU'), detailProduct.sku],
+                          [t('Categoría'), detailProduct.category],
+                          [t('Marca'), detailProduct.supplier],
+                          ...(detailProduct.presentation ? [[t('Presentación'), detailProduct.presentation]] : []),
+                          ...(detailProduct.warranty ? [[t('Garantía'), detailProduct.warranty]] : []),
+                        ].map(([label, value]) => (
+                          <div key={label} className="flex items-center justify-between gap-3 py-4 text-sm">
+                            <dt className="text-[var(--app-muted)]">{label}</dt>
+                            <dd className="text-right font-medium text-[var(--app-text)]">{value}</dd>
+                          </div>
+                        ))}
+                      </dl>
+                      {Object.keys(detailProduct.specifications).length > 0 && <section className="mt-5">
+                        <h3 className="text-sm font-semibold text-[var(--app-text)]">{t('Características')}</h3>
+                        <dl className="mt-2 divide-y divide-[var(--app-border)] rounded-xl border border-[var(--app-border)] bg-[var(--app-canvas)] px-4">
+                          {Object.entries(detailProduct.specifications).map(([label, value]) => <div key={label} className="flex justify-between gap-3 py-3 text-sm"><dt className="text-[var(--app-muted)]">{label}</dt><dd className="text-right text-[var(--app-text)]">{value}</dd></div>)}
+                        </dl>
+                      </section>}
+                    </div>
+                    {detailProduct.availabilityLevel !== 'AGOTADO' && <label className="mt-5 block text-xs font-medium text-[var(--app-muted)]">{t('Cantidad')}
+                      <input type="text" inputMode="numeric" pattern="[0-9]*" value={detailQuantity} onChange={(event) => setDetailQuantity(Number(event.target.value.replace(/\D/g, '')))} className="mt-1 block w-28 rounded-xl border border-[var(--app-border)] bg-[var(--app-canvas)] px-3 py-2.5 text-sm text-[var(--app-text)]" />
+                    </label>}
+                    <button
+                      type="button"
+                      disabled={!detailProduct.available || detailProduct.availabilityLevel === 'AGOTADO' || detailQuantity < 1}
+                      onClick={() => {
+                        addToCart(detailProduct, detailQuantity);
+                        setDetailProduct(null);
+                      }}
+                      className="mt-5 inline-flex items-center justify-center gap-2 rounded-xl bg-[#176BFF] px-4 py-3 text-sm font-bold text-white transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:bg-slate-500 disabled:text-slate-200"
+                    >
+                      <ShoppingCart className="h-4 w-4" /> {t('Agregar al carrito')}
+                    </button>
+                  </div>
                 </div>
-              </section>}
+                {(detailProduct.description || detailProduct.galleryImages.length > 0 || Object.keys(detailProduct.specifications).length > 0) && <section className="border-t border-[var(--app-border)] p-5 sm:p-7">
+                  <h3 className="font-semibold text-[var(--app-text)]">{t('Productos relacionados')}</h3>
+                  <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    {products.filter((product) => product.id !== detailProduct.id && product.category === detailProduct.category && product.availabilityLevel !== 'AGOTADO').slice(0, 3).map((product) => <button key={product.id} type="button" onClick={() => openProductDetails(product)} className="flex items-center gap-3 rounded-xl border border-[var(--app-border)] bg-[var(--app-canvas)] p-2 text-left"><span className="h-14 w-14 shrink-0 overflow-hidden rounded-lg bg-[#0b1222]"><ProductArtwork sku={product.sku} name={product.name} category={product.category} imageUrl={product.imageUrl} compact /></span><span className="min-w-0"><span className="block truncate text-xs font-semibold">{product.name}</span><span className="mt-1 block text-xs text-[var(--app-muted)]">{formatCOP(getDiscountedPrice(product))}</span></span></button>)}
+                  </div>
+                </section>}
+                </motion.div>
             </motion.div>
-          </div>,
-          document.body,
-          )
-        )}
-      </AnimatePresence>
+          )}
+        </AnimatePresence>,
+        document.body,
+      )}
 
       <AnimatePresence>
         {cartOpen && (
