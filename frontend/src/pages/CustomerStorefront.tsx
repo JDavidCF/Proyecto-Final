@@ -375,6 +375,12 @@ export function CustomerStorefront({ products, loading, error, onRefresh }: Stor
 
   useEffect(() => {
     if (!detailProduct) return;
+    detailDialogRef.current?.scrollTo({ top: 0 });
+  }, [detailProduct?.id]);
+
+  useEffect(() => {
+    const isDetailOpen = detailProduct !== null;
+    if (!isDetailOpen) return;
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const previousOverflow = document.body.style.overflow;
     const closeOnEscape = (event: KeyboardEvent) => {
@@ -391,7 +397,7 @@ export function CustomerStorefront({ products, loading, error, onRefresh }: Stor
       window.removeEventListener('keydown', closeOnEscape);
       previousFocus?.focus();
     };
-  }, [detailProduct]);
+  }, [detailProduct !== null]);
 
   return (
     <div className="space-y-6">
